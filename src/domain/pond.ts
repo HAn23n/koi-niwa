@@ -1,0 +1,168 @@
+/** Shape of the pond, distances to the shore, and the fixed things standing in it. */
+import { settings } from '@/domain/settings';
+import { world } from '@/domain/world';
+import { clamp, mix, mix3, rand } from '@/shared/math';
+import { POOL_X0, POOL_X1, POOL_Z0, POOL_Z1, atH, toPix, toWorld } from '@/shared/projection';
+
+const SHORE = [
+  [-230, 1330],
+  [-230, 850],
+  [40, 778],
+  [120, 715],
+  [158, 640],
+  [150, 560],
+  [112, 505],
+  [40, 462],
+  [-230, 440],
+  [-230, 392],
+  [80, 384],
+  [320, 380],
+  [600, 372],
+  [850, 368],
+  [1000, 380],
+  [1150, 412],
+  [1300, 458],
+  [1450, 512],
+  [1600, 580],
+  [1730, 640],
+  [1880, 690],
+  [2030, 730],
+  [2110, 830],
+  [2030, 900],
+  [1990, 960],
+  [1935, 1050],
+  [1945, 1160],
+  [1990, 1330],
+].map((p) => toWorld(p[0], p[1]));
+
+const SHORELINE: number[][] = [];
+
+SHORE.forEach((b, i) => {
+  const n = SHORE.length,
+    a = SHORE[(i + n - 1) % n],
+    c = SHORE[(i + 1) % n],
+    d = SHORE[(i + 2) % n];
+  for (let k = 0; k < 5; k++) {
+    const t = k / 5,
+      f = (j: number) =>
+        0.5 *
+        (2 * b[j] +
+          (c[j] - a[j]) * t +
+          (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t +
+          (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
+    SHORELINE.push([f(0), f(1)]);
+  }
+});
+
+const NAV_X0 = -6.5;
+
+const NAV_Z0 = -9.5;
+
+const NAV_W = 13;
+
+const NAV_H = 8.7;
+
+const NAV_NX = 208;
+
+const NAV_NZ = 140;
+
+const navGrid = new Float32Array(NAV_NX * NAV_NZ);
+
+for (let j = 0; j < NAV_NZ; j++)
+  for (let i = 0; i < NAV_NX; i++) {
+    const x = NAV_X0 + ((i + 0.5) / NAV_NX) * NAV_W,
+      z = NAV_Z0 + ((j + 0.5) / NAV_NZ) * NAV_H;
+    let d = 1e9,
+      c = false;
+    for (let k = 0, l = SHORELINE.length - 1; k < SHORELINE.length; l = k++) {
+      const [ax, az] = SHORELINE[l],
+        [bx, bz] = SHORELINE[k],
+        ex = bx - ax,
+        ez = bz - az,
+        t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+      d = Math.min(d, (x - ax - ex * t) ** 2 + (z - az - ez * t) ** 2);
+      if (az > z !== bz > z && x < (ex * (z - az)) / ez + ax) c = !c;
+    }
+    navGrid[j * NAV_NX + i] = Math.sqrt(d) * (c ? 1 : -1);
+  }
+
+export function shoreDist(x: number, z: number) {
+  const u = clamp(((x - NAV_X0) / NAV_W) * NAV_NX - 0.5, 0, NAV_NX - 1.01),
+    v = clamp(((z - NAV_Z0) / NAV_H) * NAV_NZ - 0.5, 0, NAV_NZ - 1.01),
+    i = u | 0,
+    j = v | 0,
+    a = u - i,
+    b = v - j,
+    o = j * NAV_NX + i;
+  return mix(mix(navGrid[o], navGrid[o + 1], a), mix(navGrid[o + NAV_NX], navGrid[o + NAV_NX + 1], a), b);
+}
+
+const inOpenWater = (x: number, z: number) => {
+  const p = toPix(x, 0, z);
+  return p[0] > 90 && p[0] < 1880 && p[1] > 420 && p[1] < 1090 && !(p[0] > 1180 && p[1] > 655 && p[1] < 930);
+};
+
+export function randomSpot() {
+  for (let k = 0; k < 200; k++) {
+    const x = rand(POOL_X0, POOL_X1),
+      z = rand(POOL_Z0, POOL_Z1);
+    if (shoreDist(x, z) > 0.28 && Math.hypot(x - ROCK[0], z - ROCK[1]) > 0.45 && inOpenWater(x, z)) return [x, z];
+  }
+  return [-0.3, -2.8];
+}
+
+export const PADS = [
+  [1395, 592, 0.17, 1],
+  [1500, 628, 0.13, 0],
+  [1330, 625, 0.115, 0],
+  [1800, 1035, 0.17, 0],
+  [1735, 985, 0.12, 0],
+  [1690, 1075, 0.135, 2],
+  [560, 470, 0.13, 0],
+  [660, 440, 0.15, 1],
+  [455, 500, 0.11, 0],
+];
+
+export const DECK_Y = 0.17;
+
+const DECK = [atH(1203, 688, DECK_Y), atH(1952, 668, DECK_Y), atH(2105, 818, DECK_Y), atH(1232, 836, DECK_Y)];
+
+/** Point on the bridge: `u` along it, `v` across it. */
+export const deckPoint = (u: number, v: number) => mix3(mix3(DECK[0], DECK[1], u), mix3(DECK[3], DECK[2], u), v);
+
+export const onDeck = (x: number, z: number) => {
+  const n = [0, 1, 2, 3];
+  return n.every((i) => {
+    const a = DECK[i],
+      b = DECK[(i + 1) % 4];
+    return (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]) >= 0;
+  });
+};
+
+export const TORO = toWorld(742, 398);
+
+export const SHISHI = toWorld(1012, 408);
+
+/* The rock where the turtle basks */
+export const ROCK = toWorld(1118, 935);
+
+export const swimDist = (x: number, z: number) =>
+  settings.turtle ? Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2) : shoreDist(x, z);
+
+export const FLOAT_LAMPS = [
+  [545, 800],
+  [835, 505],
+  [905, 1000],
+].map((p) => toWorld(p[0], p[1]));
+
+export const DECK_LAMPS = [
+  [0.052, 0.13],
+  [0.66, 0.12],
+].map((q) => deckPoint(q[0], q[1]));
+
+export const padAt = (i: number) => {
+  const [px, py, rr] = PADS[i],
+    w = toWorld(px, py),
+    t = world.time * 0.35 + i * 2.1;
+  return [w[0] + Math.sin(t) * 0.012, 0.012, w[1] + Math.cos(t * 0.8) * 0.009, rr];
+};
