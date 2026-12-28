@@ -1,0 +1,270 @@
+import { readFile } from 'node:fs/promises';
+import { dock, expect, openPond, readSave, test } from '../support/pond';
+
+test('opens in Thai and draws a picture', async ({ page }) => {
+  await openPond(page);
+  await expect(page).toHaveTitle('บ่อปลาคาร์ป');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'th');
+  await expect(dock(page, 'ฉาก')).toBeVisible();
+  const colors = await page.evaluate(async () => {
+    const image = await createImageBitmap(document.querySelector('canvas')!);
+    const c = new OffscreenCanvas(32, 18),
+      x = c.getContext('2d')!;
+    x.drawImage(image, 0, 0, 32, 18);
+    const d = x.getImageData(0, 0, 32, 18).data,
+      seen = new Set<number>();
+    for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+    return seen.size;
+  });
+  expect(colors).toBeGreaterThan(40);
+});
+
+test('switches to English and remembers it', async ({ page }) => {
+  await openPond(page);
+  await page.getByRole('button', { name: 'Switch to English' }).click();
+  await expect(page).toHaveTitle('Koi Niwa');
+  await expect(dock(page, 'Scene')).toBeVisible();
+  await readSave(page);
+  await openPond(page);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('a link can choose the language', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await expect(dock(page, 'Garden')).toBeVisible();
+});
+
+for (const [lang, size] of [
+  ['th', [390, 844]],
+  ['en', [390, 844]],
+  ['th', [844, 390]],
+  ['en', [844, 390]],
+  ['en', [1280, 720]],
+  ['en', [320, 640]],
+] as const) {
+  test(`every panel fits at ${size.join('x')} in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: size[0], height: size[1] });
+    await openPond(page, `/?lang=${lang}`);
+    const buttons = page.locator('.dock button, #dock-book');
+    for (let i = 0; i < (await buttons.count()); i++) {
+      await buttons.nth(i).click();
+      await expect(page.locator('.panel')).toBeVisible();
+      const report = await page.evaluate(() => {
+        const box = (s: string) => document.querySelector(s)!.getBoundingClientRect(),
+          panel = box('.panel'),
+          dockBox = box('.dock'),
+          body = document.querySelector('.panel-body')!;
+        const cut = [
+          ...document.querySelectorAll<HTMLElement>('.dock button span, .tile, .chip, .sw span, .rec span, .lab b'),
+        ]
+          .filter(
+            (e) => e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline',
+          )
+          .map((e) => e.textContent);
+        const dockText = [...document.querySelectorAll('.dock button')]
+          .filter((b) => {
+            // On the narrowest screens the words are for screen readers only.
+            if (b.querySelector('span')!.clientWidth <= 1) return false;
+            const r = document.createRange();
+            r.selectNodeContents(b.querySelector('span')!);
+            const t = r.getBoundingClientRect(),
+              o = b.getBoundingClientRect();
+            return t.left < o.left - 0.5 || t.right > o.right + 0.5;
+          })
+          .map((b) => b.textContent);
+        return {
+          inside: panel.left >= 0 && panel.right <= innerWidth && panel.top >= 0 && panel.bottom <= innerHeight,
+          sideways: body.scrollWidth - body.clientWidth,
+          overDock:
+            panel.left < dockBox.right &&
+            panel.right > dockBox.left &&
+            panel.top < dockBox.bottom &&
+            panel.bottom > dockBox.top,
+          cut,
+          dockText,
+        };
+      });
+      expect(report).toEqual({ inside: true, sideways: 0, overDock: false, cut: [], dockText: [] });
+    }
+  });
+}
+
+test('keeps settings and fish after a reload', async ({ page }) => {
+  await openPond(page);
+  await dock(page, 'สวน').click();
+  await page.getByRole('button', { name: 'หิมะ', exact: true }).click();
+  await dock(page, 'ปลา').click();
+  await page.getByLabel('ชื่อปลาตัวที่ 1').fill('ทองคำ');
+  expect(await readSave(page)).toMatchObject({ app: 'koi-niwa', version: 1, settings: { theme: 'winter' } });
+  await openPond(page);
+  await dock(page, 'ปลา').click();
+  await expect(page.getByLabel('ชื่อปลาตัวที่ 1')).toHaveValue('ทองคำ');
+  await dock(page, 'สวน').click();
+  await expect(page.getByRole('button', { name: 'หิมะ', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('saves right away when the page is left', async ({ page }) => {
+  await openPond(page);
+  await dock(page, 'ปลา').click();
+  await page.getByLabel('ชื่อปลาตัวที่ 2').fill('ด่วน');
+  await page.reload();
+  expect((await readSave(page)).pets[1].name).toBe('ด่วน');
+});
+
+test('works through every season, view and weather', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Garden').click();
+  for (const season of ['Sakura', 'Red leaves', 'Snow', 'Green garden']) {
+    await page.getByRole('button', { name: season, exact: true }).click();
+    await page.waitForTimeout(500);
+  }
+  await dock(page, 'Scene').click();
+  for (const name of ['At the shore', 'Underwater', 'From above', 'Night', 'Mist', 'Rain', 'Dawn', 'Clear']) {
+    await page.locator('.panel').getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(500);
+  }
+});
+
+test('feeds the fish where the water is tapped', async ({ page }) => {
+  await openPond(page);
+  const eaten = async () =>
+    ((await readSave(page))?.pets ?? []).reduce((n: number, p: { meals: number }) => n + p.meals, 0);
+  await expect(async () => {
+    await page.locator('canvas').click({ position: { x: 380, y: 330 } });
+    await page.waitForTimeout(2500);
+    expect(await eaten()).toBeGreaterThan(0);
+  }).toPass({ timeout: 90_000 });
+});
+
+test('moves everything to another device through a file', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Fish').click();
+  await page.getByLabel('Name of fish 3').fill('Mover');
+  await dock(page, 'Settings').click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save to a file' }).click();
+  const file = await (await download).path(),
+    text = await readFile(file, 'utf8');
+  expect(JSON.parse(text).pets[2].name).toBe('Mover');
+
+  await page.evaluate(() => localStorage.clear());
+  await dock(page, 'Fish').click();
+  await page.getByLabel('Name of fish 3').fill('Nobody');
+  await dock(page, 'Settings').click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'save.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  await page.getByRole('button', { name: 'Replace' }).click();
+  await expect(page.getByText('Loaded')).toBeVisible();
+  await dock(page, 'Fish').click();
+  await expect(page.getByLabel('Name of fish 3')).toHaveValue('Mover');
+});
+
+test('refuses a wrong file and keeps the fish', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Settings').click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+  await page.getByRole('button', { name: 'Replace' }).click();
+  await expect(page.getByText('This is not a koi pond file')).toBeVisible();
+});
+
+test('follows the weather outside, and falls back when offline', async ({ page }) => {
+  let calls = 0;
+  await page.route('https://api.open-meteo.com/**', (route) => {
+    calls++;
+    return route.fulfill({ json: { current: { weather_code: 63, wind_speed_10m: 11 } } });
+  });
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Scene').click();
+  await page.getByRole('switch', { name: 'Use real weather' }).click();
+  await expect(page.getByText(/Bangkok now: rain, wind 11 km\/h/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rain', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await openPond(page, '/?lang=en');
+  expect(calls).toBe(1);
+
+  // Choosing by hand takes over.
+  await dock(page, 'Scene').click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Use real weather' })).toHaveAttribute('aria-checked', 'false');
+});
+
+test('says so when the weather cannot be reached', async ({ page, problems }) => {
+  await page.route('https://api.open-meteo.com/**', (route) => route.abort());
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Scene').click();
+  await page.getByRole('switch', { name: 'Use real weather' }).click();
+  await expect(page.getByText('Could not get the weather')).toBeVisible();
+  // The browser itself logs the failed request.
+  problems.splice(0, problems.length, ...problems.filter((p) => !p.includes('ERR_FAILED')));
+});
+
+test('makes a wallpaper of the exact size', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Settings').click();
+  await page.getByRole('button', { name: /^Phone/ }).click();
+  await expect(page.getByText('1290 × 2796 pixels')).toBeVisible({ timeout: 90_000 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save picture' }).click();
+  const png = await readFile(await (await download).path());
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1290, 2796]);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelector('canvas')!.width)).toBeLessThan(1290);
+});
+
+test('releases a wish, turning day into night', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Lantern').click();
+  await page.getByRole('button', { name: 'Switch to night and release' }).click();
+  await expect(page.getByRole('textbox', { name: 'Your wish' })).toBeFocused();
+  await page.getByRole('textbox', { name: 'Your wish' }).fill('peace');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tag.wish.on')).toHaveText('peace');
+  await expect(page.getByRole('button', { name: 'Release the lantern' })).toBeVisible();
+  const save = await readSave(page);
+  expect(save.settings.time).toBe('night');
+  expect(JSON.stringify(save)).not.toContain('peace');
+});
+
+test('plays and stops music', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Sound').click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.tt')).toHaveClass(/on/);
+  await page.getByRole('button', { name: 'Next record' }).click();
+  await expect(page.locator('.now b')).toHaveText('Sakura in Bloom');
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(page.locator('.tt')).not.toHaveClass(/on/);
+});
+
+test('keyboard: M for sound, H to hide, Escape to close, and none of them while typing', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Fish').click();
+  await page.getByLabel('Name of fish 1').fill('');
+  await page.keyboard.type('hmH');
+  await expect(page.getByLabel('Name of fish 1')).toHaveValue('hmH');
+  await expect(page.locator('.app')).not.toHaveAttribute('data-hidden');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await page.keyboard.press('h');
+  await expect(page.locator('.dock')).toBeHidden();
+  await page.keyboard.press('h');
+  await expect(page.locator('.dock')).toBeVisible();
+  await page.keyboard.press('m');
+  await expect(page.locator('.sound-button')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the breathing exercise clears the screen and can be ended', async ({ page }) => {
+  // A small window, because this one has to wait for the pond's own clock.
+  await page.setViewportSize({ width: 400, height: 300 });
+  await openPond(page, '/?lang=en', 0);
+  await dock(page, 'Scene').click();
+  await page.getByRole('button', { name: 'Start 3 minutes of calm' }).click();
+  await expect(page.getByText('Relax your shoulders')).toBeVisible();
+  await expect(page.locator('.dock')).toBeHidden();
+  await expect(page.getByText('Breathe in')).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'End' }).click();
+  await expect(page.locator('.dock')).toBeVisible();
+});
