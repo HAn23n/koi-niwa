@@ -10,6 +10,9 @@ export interface Events {
   chime: [x: number];
   purr: [x: number];
   chirp: [x: number];
+  quack: [x: number];
+  hoot: [x: number];
+  boom: [x: number];
   thunder: [power: number, delay: number];
   /** Hearts float up from a world point. */
   hearts: [at: number[]];

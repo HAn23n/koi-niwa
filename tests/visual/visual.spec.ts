@@ -50,6 +50,8 @@ const all = [
 
 for (const { name, scene, at } of all) {
   test(name, async ({ page }) => {
+    // A fixed date, so the moon keeps one shape.
+    await page.clock.setFixedTime(new Date('2026-01-03T12:00:00Z'));
     await openLab(page);
     const picture = await page.evaluate(
       async ([patch, close]) => {

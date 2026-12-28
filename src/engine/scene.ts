@@ -15,6 +15,7 @@ import { shishiMesh } from '@/scenes/actors/shishi';
 import { corner } from '@/scenes/corner';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
+import { props } from '@/scenes/props';
 import { currentSeason } from '@/scenes/seasons';
 
 /** 0 = picture, 1 = shadow map, 2 = reflection. */
@@ -24,6 +25,9 @@ function solidMeshes(): Mesh[] {
   const d = decor(),
     meshes = [gardenBase().mesh, corner().wood, ...currentSeason().meshes()];
   if (settings.turtle) meshes.push(d.rock);
+  if (settings.torii) meshes.push(props().torii);
+  if (settings.snowman && settings.theme === 'winter') meshes.push(props().snowman[settings.torii ? 1 : 0]);
+  if (settings.waterfall) meshes.push(props().rocks);
   if (settings.toro) meshes.push(d.toro);
   if (settings.glowShroom) meshes.push(d.mushrooms);
   return meshes;
@@ -90,6 +94,7 @@ export function drawMovingScenery(pass: 0 | 2) {
   startSolid(pass, shadow.tex);
   if (settings.shishi && shishiMesh.cnt) drawMesh(shishiMesh);
   if (lampMesh.cnt) drawMesh(lampMesh);
+  if (settings.waterfall) drawMesh(props().water);
   startLeaves(pass, shadow.tex);
   drawLeaves(fallingBatch);
   drawLeaves(petalFallBatch);

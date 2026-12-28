@@ -102,6 +102,13 @@ const inOpenWater = (x: number, z: number) => {
   return p[0] > 90 && p[0] < 1880 && p[1] > 420 && p[1] < 1090 && !(p[0] > 1180 && p[1] > 655 && p[1] < 930);
 };
 
+/** How much room there is on the water: to the shore, the turtle's rock and the posts of the gate. */
+export function clearance(x: number, z: number) {
+  let d = Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.24);
+  if (settings.torii) for (const q of TORII_POSTS) d = Math.min(d, Math.hypot(x - q[0], z - q[2]) - 0.035);
+  return d;
+}
+
 export function randomSpot() {
   for (let k = 0; k < 200; k++) {
     const x = rand(POOL_X0, POOL_X1),
@@ -143,6 +150,24 @@ export const TORO = toWorld(742, 398);
 
 export const SHISHI = toWorld(1012, 408);
 
+/** The red gate in the shallows, clear of the bamboo: its middle at the top of the beam. It stands along the shore. */
+const GATE = toWorld(1164, 448);
+export const TORII = [GATE[0], 0.46, GATE[1]];
+export const TORII_TURN = 0.1;
+/** A point of the gate, `d` metres along the beam from its middle. */
+export const toriiPoint = (d: number, y: number) => [
+  TORII[0] + d * Math.cos(TORII_TURN),
+  y,
+  TORII[2] + d * Math.sin(TORII_TURN),
+];
+const TORII_POSTS = [-0.16, 0.16].map((d) => toriiPoint(d, 0));
+/** On the bank where the gate would be, or between the lantern and the bamboo when the gate is there. The third number is
+ * how high it stands on the snow. */
+export const SNOWMAN_SPOTS = [
+  [...toWorld(1136, 402), 0.09],
+  [...toWorld(856, 394), 0.2],
+];
+
 /* The rock where the turtle basks */
 export const ROCK = toWorld(1118, 935);
 
@@ -152,11 +177,11 @@ export const swimDist = (x: number, z: number) =>
 /* Every place a lamp can stand. The first ones are used first. */
 const FLOAT_SPOTS = [
   [545, 800],
-  [835, 505],
-  [905, 1000],
+  [1000, 580],
+  [880, 945],
   [700, 660],
   [420, 640],
-  [1010, 640],
+  [835, 505],
   [640, 960],
   [720, 500],
 ].map((p) => toWorld(p[0], p[1]));

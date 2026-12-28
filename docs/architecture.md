@@ -35,6 +35,8 @@ Other seasons are built the first time they are chosen.
 
 **The garden is a layer.** It is over a million triangles and hardly moves, so `engine/layers.ts` keeps it as a picture with depth. The layer is redrawn a slice at a time, each about the same amount of work, and glides from one finished version to the next so the leaves still sway. Everything that really moves (animals, lamps, falling leaves, water) is drawn over it every frame. The whole layer is redrawn at once only when the camera moves, the light or the garden changes, or lightning strikes. Leaves are stored in upright strips, and strips out of view are skipped, which saves most of the garden on a phone held upright.
 
+**Guests take turns.** The rabbit, the squirrel, the ducks and the owl each know how to come and go; `domain/animals/visits.ts` decides whose turn it is, one at a time with a quiet spell in between. A new guest needs `ready()`, `here()` and `visit()`, and a place in its list. All of them are modelled in `scenes/actors/visitors.ts`; what stands still (gate, snowman, waterfall) is in `scenes/props.ts`.
+
 **Koi live on the graphics card.** One koi is modelled once (`scenes/actors/fish.ts`). Each frame sends only the spines, and the vertex shader bends a copy for every fish. The turtle, the bird and the cat are rigid casts and limbs stamped into one mesh (`scenes/actors/sculpt.ts`).
 
 **Quality.** `domain/quality.ts` turns the setting into a `Graphics` profile. If frames keep coming late the loop steps "automatic" down a profile, then lowers the resolution, and remembers the profile for the next visit. "Custom" gives the player every value of the profile.

@@ -84,6 +84,10 @@ export const en: Messages = {
     lotus: 'Lily pads and lotus',
     bamboo: 'Bamboo water spout',
     toro: 'Stone lantern',
+    torii: 'Red torii gate',
+    waterfall: 'Little waterfall',
+    snowman: 'Snowman',
+    realMoon: 'Moon follows its real phase',
     mushrooms: 'Glowing mushrooms',
     lamps: 'Paper lamps on the bridge',
     lampCount: 'Number of paper lamps',
@@ -132,6 +136,12 @@ export const en: Messages = {
     cat: 'Cat on the bridge',
     bird: 'Kingfisher',
     birdPair: 'Kingfisher pair on the branch',
+    ducks: 'Duck family',
+    rabbit: 'Rabbit on the bridge',
+    squirrel: 'Squirrel on the branch',
+    owl: 'Owl at night',
+    guestNote:
+      'Ducks, the rabbit, the squirrel and the owl take turns: one visit at a time, with a quiet spell between. The owl comes only at night, the others only by day, and the ducks not in winter',
     coat: 'Coat',
     coats: {
       orange: 'Orange',
@@ -188,6 +198,10 @@ export const en: Messages = {
     releaseAtNight: 'Switch to night and release',
     note: 'A lantern floats for about 4 minutes, then fades away. Tap it to read it again. Up to 6 can float at once.',
     privacy: 'Your words stay on this screen. They are never sent or saved.',
+    boat: 'Float a paper boat',
+    boatNote: 'Tap a boat to push it. Up to 5 sail at once.',
+    fireworks: 'Set off fireworks',
+    fireworksAtNight: 'Switch to night for fireworks',
   },
 
   book: {

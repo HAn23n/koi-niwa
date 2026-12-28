@@ -29,6 +29,7 @@ import { buildFood, foodMesh, lotusMesh } from '@/scenes/actors/lotus';
 import { critters } from '@/scenes/actors/sculpt';
 import { buildShi } from '@/scenes/actors/shishi';
 import { buildTurtle, drawTurtle, turtleMesh } from '@/scenes/actors/turtle';
+import { buildVisitors, drawVisitors } from '@/scenes/actors/visitors';
 import { decor } from '@/scenes/decor';
 import { hash } from '@/shared/math';
 
@@ -143,6 +144,7 @@ function buildActors() {
   buildFood();
   buildLeaves();
   buildCrit();
+  buildVisitors();
   buildLamps();
   if (turtleAwake()) buildTurtle();
   if (cat.a > 0.01) buildCat();
@@ -161,6 +163,7 @@ function drawShade() {
   bindActors(1);
   drawFloating();
   drawMesh(critters);
+  drawVisitors();
   if (turtleAwake()) drawMesh(turtleMesh);
   bindProgram(leafProgram);
   gl.uniform1f(leafProgram.u.uGrow, 1);
@@ -182,6 +185,7 @@ function drawAbove(to: Target, layer: Layer) {
   bindActors(pass);
   drawFloating();
   drawCrit();
+  drawVisitors(pass === 0 ? graphics.fur : 0);
   if (turtleAwake() && !turtleSwimming()) drawMesh(turtleMesh);
   if (cat.a > 0.01) drawCat(pass === 0 && graphics.fur > 0);
   drawGlow(pass, to.w);

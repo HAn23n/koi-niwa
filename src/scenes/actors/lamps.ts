@@ -1,5 +1,6 @@
 /** Paper lanterns, the light they throw, fireflies, snowflakes, and the handwriting on wish lanterns. */
 import { fireflies } from '@/domain/animals/insects';
+import { BURN, RISE, type Shell, shells } from '@/domain/fireworks';
 import { viewport } from '@/domain/camera';
 import { TORO, deckLamps, floatLamps } from '@/domain/pond';
 import { graphics } from '@/domain/quality';
@@ -11,7 +12,7 @@ import { gl, gpuReady, register, tex } from '@/engine/gpu';
 import { changed, mesh, setIdx, upload, vert } from '@/engine/mesh';
 import { glowProgram } from '@/engine/shaders/sprites';
 import { lampUniforms, bindProgram } from '@/engine/uniforms';
-import { clamp, hash } from '@/shared/math';
+import { clamp, hash, mix3 } from '@/shared/math';
 import { FOCAL, IMG_W, toWorld } from '@/shared/projection';
 
 /** Room for every lamp and wish at once: 18 lanterns of 56 vertices. */
@@ -19,9 +20,11 @@ export const lampMesh = mesh(1100);
 let lIdx: number[] = [],
   lNeed = true;
 
+/** Snow, fireflies and lamps need about 700; the rest is for fireworks. */
+const MAX_SPRITES = 3200;
 /** Point sprites: position + size, colour + kind. */
 export const sprites = register({
-  d: new Float32Array(700 * 8),
+  d: new Float32Array(MAX_SPRITES * 8),
   n: 0,
   vao: null! as WebGLVertexArrayObject,
   vb: null! as WebGLBuffer,
@@ -193,6 +196,66 @@ function lantern(x: number, y: number, z: number, w: number, h: number, yaw: num
   );
 }
 
+/** Each firework opens in one colour and fades into another. */
+const SPARKS = [
+  { open: [1, 0.3, 0.16], late: [1, 0.72, 0.3] },
+  { open: [1, 0.78, 0.36], late: [0.9, 0.42, 0.1] },
+  { open: [0.36, 0.95, 0.62], late: [1, 0.8, 0.4] },
+  { open: [0.36, 0.58, 1], late: [0.85, 0.75, 1] },
+  { open: [1, 0.42, 0.72], late: [0.6, 0.36, 1] },
+];
+type Glow = (x: number, y: number, z: number, size: number, r: number, g: number, b: number, kind: number) => void;
+
+/** A chrysanthemum of sparks, each trailing a tail that droops as it burns out. */
+function firework(s: Shell, glow: Glow) {
+  if (s.t < RISE) {
+    for (let j = 0; j < 7; j++) {
+      const u = Math.max(0, s.t - j * 0.028) / RISE,
+        k = 1 - j / 7;
+      glow(s.x + 0.012 * Math.sin(u * 19), 0.2 + (s.y - 0.2) * u * (2 - u), s.z, 0.1 * k, k, 0.7 * k, 0.34 * k, 0);
+    }
+    return;
+  }
+  const age = s.t - RISE,
+    { open, late } = SPARKS[s.hue],
+    flash = Math.max(0, 1 - age / 0.35),
+    haze = 0.16 * Math.max(0, 1 - age / 1.5),
+    color = mix3(open, late, clamp(age / 1.3, 0, 1));
+  if (flash) glow(s.x, s.y, s.z, 2.6, open[0] * flash, open[1] * flash, open[2] * flash, 1);
+  // The smoke keeps some of the light.
+  if (haze) glow(s.x, s.y, s.z, 2, color[0] * haze, color[1] * haze, color[2] * haze, 1);
+  const COUNT = 84;
+  for (let i = 0; i < COUNT; i++) {
+    // An inner and an outer ball, each evenly covered.
+    const inner = i % 4 === 0,
+      up = 1 - (2 * (i + 0.5)) / COUNT,
+      around = i * 2.39996 + s.seed,
+      out = Math.sqrt(1 - up * up),
+      reach = (inner ? 0.24 : 0.5) * (0.92 + 0.16 * hash(s.seed, i)),
+      life = BURN * (0.72 + 0.28 * hash(s.seed + 2, i)),
+      twinkle = age > life * 0.6 ? 0.45 + 0.55 * hash(i, (world.time * 18) | 0) : 1,
+      [r, g, b] = inner ? [0.8, 0.69, 0.48] : color;
+    if (age > life) continue;
+    for (let j = 0; j < 6; j++) {
+      const a = age - j * 0.055 * (1 + age * 0.5);
+      if (a < 0) break;
+      const far = reach * (1 - Math.exp(-a * 2.9)),
+        // All of them start in one place, where their light adds up.
+        k = Math.min(1, 0.08 + age * 2.6) * (1 - age / life) ** 1.25 * (1 - j / 6) ** 1.6 * twinkle;
+      glow(
+        s.x + Math.cos(around) * out * far,
+        s.y + up * far - 0.075 * a * a,
+        s.z + Math.sin(around) * out * far * 0.7,
+        j ? 0.075 : 0.13,
+        r * k,
+        g * k,
+        b * k,
+        0,
+      );
+    }
+  }
+}
+
 export function buildLamps() {
   lampMesh.n = 0;
   lNeed = changed('lamp', [deckLamps().length, floatLamps().length, light.lampK > 0.2567, wishes.length].join('|'));
@@ -200,7 +263,7 @@ export function buildLamps() {
   lampUniforms.fill(0);
   sprites.n = 0;
   const glow = (x: number, y: number, z: number, sz: number, r: number, g: number, b: number, k: number) => {
-    sprites.d.set([x, y, z, sz, r, g, b, k], sprites.n++ * 8);
+    if (sprites.n < MAX_SPRITES) sprites.d.set([x, y, z, sz, r, g, b, k], sprites.n++ * 8);
   };
   let i = 0;
   const one = (x: number, y: number, z: number, w: number, h: number, yaw: number) => {
@@ -323,6 +386,7 @@ export function buildLamps() {
         0,
       );
     }
+  for (const s of shells) if (s.t > 0) firework(s, glow);
   upload(lampMesh);
   if (lNeed) setIdx(lampMesh, lIdx);
   if (sprites.n) {

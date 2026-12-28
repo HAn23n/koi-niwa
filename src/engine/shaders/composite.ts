@@ -11,7 +11,7 @@ out vec4 o;
 uniform sampler2D uScene, uRefl, uSdf, uFish, uShade;
 uniform float uT, uWet, uFlash, uExp, uRain, uNight;
 uniform vec3 uSkyC;
-uniform float uDuck, uRaft;
+uniform float uDuck, uRaft, uMoon;
 uniform vec4 uBr;
 uniform vec2 uDrift;
 uniform float uLow;
@@ -166,10 +166,22 @@ void main() {
     c += pow(max(dot(Nn, normalize(L+Vv)), 0.), 2600.)*vec3(.9, .85, .72)*uSunC*(1.-uWet)*smoothstep(.12, .5, dot(br, vec3(.4)));
     c += mc*smoothstep(.30, .75, mc.r)*mr.a*.95*uLampK+mr.rgb*mr.rgb*(1.-mr.a)*.7;
     if (uNight>.01&&uWet<.99) {
-      vec2 md = (uv-vec2(.455, .70)+s*vec2(.42, .95))*vec2(1.7778, 1.);
+      vec2 md = (uv-vec2(.455, .70)+s*vec2(.10, .20))*vec2(1.7778, 1.);
       float ml = length(md);
       float ok = uNight*(1.-uWet)*(1.-mr.a)*(1.-fi.a*.75);
-      c += vec3(.86, .90, .98)*((1.-smoothstep(.030, .035, ml))*(.80+.25*vn(md*70.))+exp(-ml*11.)*.055)*ok;
+      /* The edge of daylight runs from pole to pole: lit on the right while waxing, on the left while waning */
+      vec2 mn = md/.0325;
+      float turn = cos(uMoon*6.28318), edge = turn*sqrt(max(0., 1.-mn.y*mn.y));
+      float lit = smoothstep(-.12, .12, uMoon<.5?mn.x-edge:-mn.x-edge);
+      float disc = 1.-smoothstep(.0300, .0335, ml);
+      /* Seas on its face */
+      disc *= 1.-.55*smoothstep(.40, .62, fbm(md*48.+7.))-.18*smoothstep(.016, .033, ml);
+      float full = .5-.5*turn;
+      /* Glints on the ripples below it */
+      vec2 path = (uv-vec2(.455, .70))*vec2(1.7778, 1.);
+      float glint = smoothstep(.62, .90, vn(vec2(uv.x*95., uv.y*330.-uT*.6)+s*22.))*exp(-path.x*path.x*620.)*smoothstep(.02, .05, path.y)*exp(-max(path.y, 0.)*13.);
+      c += vec3(.95, .90, .76)*glint*.55*full*ok;
+      c += (vec3(.50, .465, .385)*disc*mix(.035, 1., lit)+vec3(.55, .66, .90)*(exp(-ml*9.)*.085+exp(-ml*34.)*.10)*(.2+.8*full))*ok;
     }
     if (uRaft>.005||uDuck>.01) {
       vec2 fp = P+s*.05-uDrift;

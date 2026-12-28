@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { closeTab, releaseWish } from '@/app/actions';
+import { closeTab, fireworks, floatBoat, releaseWish } from '@/app/actions';
 import { WISH_COLORS } from '@/domain/wishes';
-import { Group, Label, Note } from '../components/controls';
+import { Chip, Group, Label, Note } from '../components/controls';
 import { useMessages } from '../i18n';
 import { useApp } from '../useApp';
 
@@ -63,6 +63,27 @@ export function WishTab() {
       </Group>
       <Note>{t.note}</Note>
       <Note>{t.privacy}</Note>
+      <Group>
+        <Chip
+          onClick={() => {
+            floatBoat();
+            if (isNarrow()) closeTab();
+          }}
+        >
+          {t.boat}
+        </Chip>
+        <Note>{t.boatNote}</Note>
+      </Group>
+      <Group>
+        <Chip
+          onClick={() => {
+            fireworks();
+            if (isNarrow()) closeTab();
+          }}
+        >
+          {dark ? t.fireworks : t.fireworksAtNight}
+        </Chip>
+      </Group>
     </>
   );
 }

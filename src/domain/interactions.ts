@@ -1,7 +1,10 @@
 /** What a tap means: pet the cat, read a wish, wake the turtle, startle the frog, or feed the fish. */
 import { CAT_POS, cat, catPaw, catTap } from '@/domain/animals/cat';
+import { ducks, ducksOut, quack } from '@/domain/animals/ducks';
 import { frog, frogJump } from '@/domain/animals/frog';
+import { RABBIT_SPOT, rabbit, rabbitTap } from '@/domain/animals/rabbit';
 import { turtle, turtleTap } from '@/domain/animals/turtle';
+import { boats, pushBoat } from '@/domain/boats';
 import { cam, camHit, screenToFrame, updateRect, viewport, worldToScreen } from '@/domain/camera';
 import { pond } from '@/domain/fish';
 import { DECK_Y, onDeck, shoreDist } from '@/domain/pond';
@@ -39,6 +42,19 @@ export function tap(cx: number, cy: number) {
     }
     if (frog.st === 'sit' && near(frog.p, 30)) {
       frogJump();
+      return;
+    }
+    if (rabbit.st === 'sit' && near([RABBIT_SPOT[0], RABBIT_SPOT[1] + 0.06, RABBIT_SPOT[2]], 38)) {
+      rabbitTap();
+      return;
+    }
+    const boat = boats.find((b) => near([b.x, 0.05, b.z], 34));
+    if (boat && W_) {
+      pushBoat(boat, W_[0], W_[1]);
+      return;
+    }
+    if (ducksOut() && ducks.some((d) => near([d.x, 0.07, d.z], 30))) {
+      quack();
       return;
     }
     const D_ = camHit(px, py, DECK_Y);

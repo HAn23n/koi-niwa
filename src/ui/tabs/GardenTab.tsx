@@ -43,6 +43,10 @@ export function GardenTab() {
         <Switch setting="shishi" title={t.bamboo} />
         <Switch setting="toro" title={t.toro} />
         <Switch setting="glowShroom" title={t.mushrooms} />
+        <Switch setting="torii" title={t.torii} />
+        <Switch setting="waterfall" title={t.waterfall} />
+        {theme === 'winter' && <Switch setting="snowman" title={t.snowman} />}
+        <Switch setting="realMoon" title={t.realMoon} />
       </Group>
       <Group>
         <Switch setting="lamps" title={t.lamps} />

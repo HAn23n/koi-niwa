@@ -159,6 +159,35 @@ void main() {
     gl = .06*(1.-mo);
   } else if(m>2.88&&m<2.95) {
     alb = SNOW;
+  } else if(m>2.955&&m<2.985) {
+    /* Painted things: vU.w says with what */
+    float k = vU.w, n = fbm(vP.xy*vec2(26., 8.)+vP.z*21.), n2 = fbm(vP.xy*vec2(9., 60.)+vP.zz*50.);
+    gl = .12;
+    if (k<.5) {
+      /* Vermilion, faded in patches */
+      alb = mix(vec3(.62, .085, .022), vec3(.42, .045, .018), smoothstep(.35, .7, n));
+      alb = mix(alb, vec3(.70, .22, .10), smoothstep(.62, .78, fbm(vP.xy*31.+vP.z*17.))*.35);
+      gl = .30;
+    } else if(k<1.5) {
+      alb = mix(vec3(.018, .016, .017), vec3(.060, .050, .046), n);
+      gl = .30;
+    } else if(k<2.5) {
+      /* Woven straw: ribs from the middle, rings around it */
+      float rib = abs(fract(vU.y*44.)-.5)*2., ring = abs(fract(vU.x*11.)-.5)*2.;
+      alb = mix(vec3(.30, .19, .07), vec3(.66, .50, .24), .35*rib+.35*ring+.4*n2);
+    } else if(k<3.5)alb = mix(vec3(.24, .16, .06), vec3(.72, .58, .32), abs(fract(vP.x*62.+vU.y)-.5)*2.*(.7+.5*n2));
+    else if(k<4.5)alb = vec3(.86, .84, .79);
+    else if(k<5.5)alb = vec3(.82, .25, .025)*(.75+.35*smoothstep(.1, .4, abs(fract(vU.x*9.)-.5)));
+    else if(k<6.5) {
+      alb = vec3(.016)+.03*n;
+      gl = .25;
+    } else if(k<7.5)alb = mix(vec3(.30, .018, .020), vec3(.60, .055, .045), abs(fract(vP.y*70.+vU.x)-.5)*2.)*(.8+.3*n2);
+    else if(k<8.5) {
+      alb = vec3(.70, .45, .10);
+      gl = .5;
+    } else alb = mix(vec3(.055, .034, .022), vec3(.17, .11, .07), n2);
+    /* Wet and green where the water reaches */
+    if (k<1.5)alb = mix(alb, vec3(.030, .050, .016), smoothstep(.075, .0, vP.y+.03*(n-.5))*.75);
   } else if(m>2.55&&m<2.85) {
     /* Mushroom */
     float cap = step(.5, vU.x);
@@ -174,6 +203,25 @@ void main() {
     alb *= 1.-.5*nd;
     alb = mix(alb, vec3(.05, .035, .015), step(1.5, vU.y));
     gl = .35;
+  } else if(m>3.75&&m<3.85) {
+    /* The waterfall. vU.w = 1 is the foam at its foot */
+    if (vU.w>.5) {
+      float r = length(vU.xy), a = atan(vU.y, vU.x);
+      float f = vn(vec2(a*3.5+r*3., r*7.-uT*2.6))*.55+vn(vU.xy*11.+vec2(uT*.7, -uT*.5))*.45;
+      if (f<.30+.55*r)discard;
+      alb = mix(vec3(.55, .66, .67), vec3(.97), smoothstep(.0, .22, f-.30-.55*r));
+    } else {
+      float steep = 1.-smoothstep(.25, .85, normalize(vN).y), side = abs(vU.y-.5)*2.;
+      float s1 = vn(vec2(vU.y*11.+vn(vec2(vU.x*6., 2.))*1.5, vU.x*7.-uT*5.2)), s2 = vn(vec2(vU.y*31., vU.x*13.-uT*8.5));
+      float f = s1*.6+s2*.4;
+      if (f+.62*(1.-side)<.50+.10*steep)discard;
+      alb = mix(vec3(.030, .050, .046), mix(vec3(.13, .18, .18), vec3(.50, .60, .60), steep), smoothstep(.25, .75, f));
+      alb = mix(alb, vec3(.98, 1., 1.), smoothstep(mix(.60, .40, steep), .80, f)*mix(.45, 1., steep));
+      alb *= mix(.42, 1., steep);
+      N = normalize(N+vec3(s2-.5, 0., s1-.5)*.8);
+    }
+    ao = 1.05;
+    gl = .55;
   } else if(m>3.5&&m<3.9) {
     float n = vn(vec2(vU.y*22., vU.x*5.-uT*9.));
     alb = mix(vec3(.30, .38, .40), vec3(.95, 1., 1.), n);
@@ -231,14 +279,15 @@ void main() {
   if (uSnow>.5&&m<3.5) {
     vec3 G = normalize(vN);
     float th = m<.5?mix(.36, .52, smoothstep(.3, .6, vU.x)):m<1.5?(abs(vU.w-.3)<.002?.42:.60):m<2.5?.50:m<2.85?.75:m<3.05?.42:m<3.15?.72:.56;
-    float sn = m>2.88&&m<2.95?1.:snowK(vP, G.y*(m<.5?1.05:1.)-(m>.5&&m<1.5?.10*vn(vP.xz*2.1):0.), th);
+    float sn = m>2.955&&m<2.985&&vU.w>1.5?step(vU.w, 2.5)*smoothstep(.55, .35, vU.x+.5*vn(vP.xz*30.)):m>2.88&&m<2.95?1.:snowK(vP, G.y*(m<.5?1.05:1.)-(m>.5&&m<1.5?.10*vn(vP.xz*2.1):0.), th);
     alb = mix(alb, SNOW*(.93+.07*vn(vP.xz*60.)), sn);
     N = normalize(mix(N, G+(vec3(vn(vP.xz*17.), .5, vn(vP.zx*17.+4.))-.5)*.25, sn));
     ao = mix(ao, min(1., ao+.35), sn);
     gl = mix(gl, .05, sn);
     hard *= 1.-sn;
   }
-  float csh = 0.;
+  /* Lantern paper and distant trees have light of their own; falling water does not */
+  float csh = 0., lit = m>3.5&&(m<3.75||m>3.85)?0.:1.;
   if (uCat.w>.01&&m>.5&&m<1.5&&vP.y<.24&&vP.y>.1) {
     vec2 cd = vP.xz-uCat.xz;
     float cc = cos(uCat.y), cs_ = sin(uCat.y);
@@ -250,11 +299,11 @@ void main() {
     csh = uCat.w*smoothstep(1.15, .80, length(cl/vec2(.205, .090)));
   }
   float nl = max(dot(N, LD), 0.)*(1.-csh);
-  float sun = gobo(vP)*(uMode == 2?.7:shad(vP+N*.004, .0014))*(1.-uWet)*(m>3.5?0.:1.);
+  float sun = gobo(vP)*(uMode == 2?.7:shad(vP+N*.004, .0014))*(1.-uWet)*lit;
   float wet = uWet*(m>3.5?0.:1.);
   alb *= 1.-.45*wet*step(.3, N.y+.3);
   vec3 amb = mix(vec3(.33, .38, .36), vec3(.66, .74, .78), uWet)*(.6+.4*N.y)*ao*uAmbC;
-  vec3 c = alb*(amb+sun*nl*vec3(3.2, 2.95, 2.5)*uSunC+(m>3.5?vec3(0):lamps(vP, N)*2.))+emi*uLampK+glo;
+  vec3 c = alb*(amb+sun*nl*vec3(3.2, 2.95, 2.5)*uSunC+lit*lamps(vP, N)*2.)+emi*uLampK+glo;
   vec3 H = normalize(LD+V);
   c += pow(max(dot(N, H), 0.), 30.)*sun*gl*uSunC;
   float fr = .04+.96*pow(1.-max(dot(normalize(mix(N, vec3(0, 1, 0), .6)), V), 0.), 4.);

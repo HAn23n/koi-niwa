@@ -220,6 +220,7 @@ export function makeMusic(ctx: AudioContext, out: AudioNode) {
   };
   lay('bandpass', 520, 0.7, 0.045, 0.9);
   lay('bandpass', 1500, 0.8, 0.018, 1.13);
+  const falls = lay('bandpass', 1150, 0.45, 0, 1.21);
   const rg = [lay('highpass', 2600, 0.4, 0, 1.3), lay('bandpass', 900, 0.5, 0, 0.8)];
   function drip(t: number, v: number, pan: number, f0 = rand(520, 1250)) {
     const o = ctx.createOscillator(),
@@ -818,6 +819,81 @@ export function makeMusic(ctx: AudioContext, out: AudioNode) {
         o.start(t);
         o.stop(t + 0.14);
       }
+    },
+    /** A duck: a nasal note that falls, twice. */
+    quack(pan: number) {
+      const t0 = ctx.currentTime + 0.02;
+      for (let k = 0; k < 2; k++) {
+        const t = t0 + k * 0.22,
+          o = ctx.createOscillator(),
+          f = ctx.createBiquadFilter(),
+          g = ctx.createGain(),
+          p = ctx.createStereoPanner();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(430, t);
+        o.frequency.exponentialRampToValueAtTime(250, t + 0.14);
+        f.type = 'bandpass';
+        f.frequency.value = 1150;
+        f.Q.value = 3.5;
+        env(g, t, 0.11, 0.015, 0.14);
+        p.pan.value = pan;
+        o.connect(f);
+        f.connect(g);
+        g.connect(p);
+        p.connect(nature);
+        o.start(t);
+        o.stop(t + 0.18);
+      }
+    },
+    /** An owl: two soft low notes, the second longer. */
+    hoot(pan: number) {
+      const t0 = ctx.currentTime + 0.02;
+      for (const [at, len] of [
+        [0, 0.3],
+        [0.5, 0.75],
+      ]) {
+        const t = t0 + at,
+          o = ctx.createOscillator(),
+          g = ctx.createGain(),
+          p = ctx.createStereoPanner();
+        o.frequency.setValueAtTime(370, t);
+        o.frequency.linearRampToValueAtTime(345, t + len);
+        env(g, t, 0.07, 0.08, len);
+        p.pan.value = pan;
+        o.connect(g);
+        g.connect(p);
+        p.connect(nature);
+        p.connect(G(0.9 * nv, rev));
+        o.start(t);
+        o.stop(t + len + 0.1);
+      }
+    },
+    /** A firework bursting far away, with its crackle. */
+    boom(pan: number) {
+      const t = ctx.currentTime + 0.02,
+        p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      p.connect(nature);
+      p.connect(G(0.6 * nv, rev));
+      const burst = (at: number, type: BiquadFilterType, fr: number, v: number, len: number) => {
+        const n = noise(0.6),
+          f = ctx.createBiquadFilter(),
+          g = ctx.createGain();
+        f.type = type;
+        f.frequency.value = fr;
+        env(g, at, v, 0.004, len);
+        n.connect(f);
+        f.connect(g);
+        g.connect(p);
+        n.start(at);
+        n.stop(at + len + 0.05);
+      };
+      burst(t, 'lowpass', 190, 0.7, 1.1);
+      for (let i = 0; i < 9; i++) burst(t + rand(0.15, 1.1), 'highpass', 3200, rand(0.02, 0.06), 0.04);
+    },
+    /** The steady rush of the waterfall. */
+    fall(on: boolean) {
+      falls.gain.setTargetAtTime(on ? 0.035 : 0, ctx.currentTime, 0.6);
     },
     schedule(until: number) {
       while (tb < until) tb += TRK[cur](tb, bar++);

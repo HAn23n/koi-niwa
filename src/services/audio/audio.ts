@@ -84,6 +84,7 @@ export function createAudio(
   const sync = () => {
     if (!music) return;
     music.rain(world.raining);
+    music.fall(settings.waterfall);
     const curve = (v: number) => (v / 0.8) ** 1.6;
     const crickets = sky.phase === 'night' && settings.theme !== 'winter';
     local.volume(settings.volM);
@@ -111,6 +112,15 @@ export function createAudio(
     }),
     on('chirp', (x) => {
       if (playing) music?.chirp(pan(x));
+    }),
+    on('quack', (x) => {
+      if (playing) music?.quack(pan(x));
+    }),
+    on('hoot', (x) => {
+      if (playing) music?.hoot(pan(x));
+    }),
+    on('boom', (x) => {
+      if (playing) music?.boom(pan(x));
     }),
     on('thunder', (power, delay) => {
       if (playing) music?.thunder(power, delay);

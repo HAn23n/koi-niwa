@@ -1,6 +1,7 @@
 /** Lotus, food, frog, insects, turtle, cat and bird. */
 import { prog } from '@/engine/gpu';
 import { CAM, LGT, MIST, NOISE, SCALES, UWG, WAVE } from '@/engine/shaders/chunks';
+import { VISITORS } from '@/engine/shaders/visitors';
 
 export const actorProgram = prog(
   `
@@ -32,10 +33,12 @@ void main() {
   }
   vec2 g = (p.xz-GR.xy)/GR.zw;
   p.y += clamp(wave(g), -.03, .03)*.9*smoothstep(.30, .08, p.y)*step(aI.x, 9.5);
-  if (aI.x>9.5&&uShell>0.) {
+  if (aI.x>9.5&&aI.x<10.5&&uShell>0.) {
     float pt = aU.w, ln = pt<.5?.072:pt<1.5?.045*smoothstep(.62, .05, aU.x)+.012:pt<2.5?.014:pt<3.5?.026*(1.-aU.x*.6):pt<4.5?.070:0.;
     p += (normalize(aN)+vec3(0., -.45, 0.)*uShell)*uShell*ln*.136;
   }
+  /* Visitors carry the length of their fur themselves */
+  if (aI.x>10.5&&uShell>0.)p += (normalize(aN)+vec3(0., -.40, 0.)*uShell)*uShell*aI.z;
   vP = p;
   vN = n;
   vU = aU;
@@ -102,6 +105,9 @@ vec4 scutes(vec2 p) {
   vec2 v = p-mid;
   return vec4(d, h1(vec2(id, 5.)), atan(v.y, v.x)*2., id);
 }
+` +
+    VISITORS +
+    `
 void main() {
   if (uUnder>.5&&vP.y>.03&&vI.x<7.)discard;
   if (uShadow == 1) {
@@ -198,6 +204,8 @@ void main() {
     c *= .85+.3*step(.5, fract(vU.x*9.));
     spec = .7;
     g = 40.;
+  } else if(vI.x>10.5) {
+    paintVisitor(c, N, spec, g, al);
   } else if(vI.x>9.5) {
     /* Cat: coat and face are painted from positions on the body */
     vec3 q = vU.xyz;
@@ -552,7 +560,7 @@ void main() {
     g = 18.;
   }
   float dap = mix(mix(.55, 1.3, smoothstep(.34, .62, fbm(vP.xz*1.5+vec2(uT*.02, 3.)))), .62, uWet);
-  if (vI.x>9.5)dap = mix(mix(.10, 1.75, goboC(vP)), .62, uWet);
+  if (vI.x>9.5&&vI.x<10.5)dap = mix(mix(.10, 1.75, goboC(vP)), .62, uWet);
   float nl = clamp(dot(N, L)*.8+.2, 0., 1.);
   vec3 amb = mix(vec3(.22, .26, .2), vec3(.34, .38, .4), uWet)*uAmbC;
   c = c*(amb+nl*dap*mix(vec3(1.15, 1.05, .85)*uSunC, vec3(.75, .82, .84)*uAmbC, uWet)+lamps(vP, N));

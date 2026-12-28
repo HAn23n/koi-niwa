@@ -3,6 +3,7 @@ import { CAT_POS, CAT_SIZE, CAT_YAW, cat } from '@/domain/animals/cat';
 import { breathU } from '@/domain/breath';
 import { cam, viewport } from '@/domain/camera';
 import { drift } from '@/domain/leaves';
+import { moonPhase } from '@/domain/moon';
 import { graphics } from '@/domain/quality';
 import { hasPetals, settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
@@ -69,6 +70,7 @@ export function bindProgram(p: Program) {
   const f = (n: string, a: number) => p.u[n] && gl.uniform1f(p.u[n], a);
   f('uLampK', light.lampK);
   f('uNight', light.night);
+  if (p.u.uMoon) gl.uniform1f(p.u.uMoon, settings.realMoon ? moonPhase(new Date()) : 0.5);
   f('uWind', settings.wind * (1 + moment.gust * 1.3));
   f('uRain', settings.rainAmt);
   f('uExp', settings.bright);

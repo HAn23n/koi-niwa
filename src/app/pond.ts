@@ -7,9 +7,11 @@
 import { birdShapes } from '@/scenes/actors/bird';
 import { catShapes } from '@/scenes/actors/cat';
 import { turtleShapes } from '@/scenes/actors/turtle';
+import { visitorShapes } from '@/scenes/actors/visitors';
 import { corner } from '@/scenes/corner';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
+import { props } from '@/scenes/props';
 import { currentSeason } from '@/scenes/seasons';
 import { breath, breathStop } from '@/domain/breath';
 import { scatterLeaves } from '@/domain/leaves';
@@ -68,7 +70,7 @@ export function startPond(
     pickGraphics(devicePixelRatio);
     resetSky();
     // Growing the garden is the first third of the bar, compiling the shaders most of the rest.
-    const steps = [gardenBase, decor, corner, currentSeason, catShapes, turtleShapes, birdShapes];
+    const steps = [gardenBase, decor, corner, currentSeason, catShapes, turtleShapes, birdShapes, visitorShapes, props];
     for (const [i, step] of steps.entries()) {
       app.set({ loaded: (i / steps.length) * 0.35 });
       await breathe();

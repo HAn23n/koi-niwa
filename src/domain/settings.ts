@@ -37,6 +37,17 @@ export interface Settings {
   /** Two kingfishers that live on the branch in the far corner. */
   birdPair: boolean;
   cat: boolean;
+  ducks: boolean;
+  rabbit: boolean;
+  squirrel: boolean;
+  owl: boolean;
+  /** A red gate at the back of the garden. */
+  torii: boolean;
+  /** Stands in the garden in winter. */
+  snowman: boolean;
+  waterfall: boolean;
+  /** Show the moon in its real phase instead of always full. */
+  realMoon: boolean;
   coat: 'orange' | 'black' | 'calico' | 'grey' | 'white' | 'siam' | 'tux' | 'spot';
   face: 'sharp' | 'sleepy' | 'round';
   eyec: 'auto' | 'gold' | 'green' | 'blue' | 'copper';
@@ -101,6 +112,14 @@ export const DEFAULTS: Settings = {
   bird: true,
   birdPair: true,
   cat: true,
+  ducks: false,
+  rabbit: true,
+  squirrel: true,
+  owl: true,
+  torii: false,
+  snowman: true,
+  waterfall: true,
+  realMoon: true,
   coat: 'orange',
   face: 'sharp',
   eyec: 'auto',

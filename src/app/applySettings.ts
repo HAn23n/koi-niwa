@@ -13,7 +13,18 @@ import { app } from './state';
 let previous: Settings | null = null;
 
 /** Settings that move something standing in the light, so the shadow map must be drawn again. */
-const CASTS_SHADOW = ['theme', 'bloom', 'wagasa', 'toro', 'shishi', 'turtle', 'glowShroom'] as const;
+const CASTS_SHADOW = [
+  'theme',
+  'bloom',
+  'wagasa',
+  'toro',
+  'shishi',
+  'turtle',
+  'glowShroom',
+  'torii',
+  'snowman',
+  'waterfall',
+] as const;
 
 const GRAPHICS = ['quality', 'gScale', 'gMsaa', 'gLeaves', 'gSoft', 'gSway', 'gFur', 'adapt'] as const;
 

@@ -1,7 +1,9 @@
 /** Everything the interface can ask for. Components call these and read the store; they touch nothing else. */
 import { birdCall } from '@/domain/animals/bird';
+import { releaseBoat } from '@/domain/boats';
 import { breath, breathStart, breathStop } from '@/domain/breath';
 import { cam, viewport } from '@/domain/camera';
+import { launchFireworks } from '@/domain/fireworks';
 import { refreshPet } from '@/domain/fish';
 import { raftClear } from '@/domain/leaves';
 import { type Pet, pets } from '@/domain/pets';
@@ -69,6 +71,14 @@ export const clearWater = raftClear;
 export function releaseWish(text: string, color: number) {
   if (!app.get().dark) changeSettings({ time: 'night' });
   sendWish(text, color);
+}
+
+export const floatBoat = releaseBoat;
+
+/** Fireworks belong to the night, like the wish lanterns. */
+export function fireworks() {
+  if (!app.get().dark) changeSettings({ time: 'night' });
+  launchFireworks();
 }
 
 export function startBreathing() {
