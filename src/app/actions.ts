@@ -1,0 +1,89 @@
+/** Everything the interface can ask for. Components call these and read the store; they touch nothing else. */
+import { birdCall } from '@/domain/animals/bird';
+import { breath, breathStart, breathStop } from '@/domain/breath';
+import { cam } from '@/domain/camera';
+import { refreshPet } from '@/domain/fish';
+import { raftClear } from '@/domain/leaves';
+import { type Pet, pets } from '@/domain/pets';
+import { DEFAULTS, type Settings, settings } from '@/domain/settings';
+import type { TrackId } from '@/domain/tracks';
+import { sendWish } from '@/domain/wishes';
+import { deliver } from '@/services/download';
+import { exportSave, importSave, saveSoon } from '@/services/storage';
+import { applySettings } from './applySettings';
+import { session } from './session';
+import { app, publishAll, type TabId } from './state';
+
+export function changeSettings(patch: Partial<Settings>) {
+  // Choosing the weather by hand takes over from the live report.
+  if (
+    settings.live &&
+    (patch.weather || patch.wind !== undefined || patch.rainAmt !== undefined) &&
+    patch.live === undefined
+  )
+    patch = { ...patch, live: false };
+  Object.assign(settings, patch);
+  app.set({ settings: { ...settings } });
+  applySettings();
+  session.audio?.sync();
+  if ('live' in patch || 'city' in patch) session.refreshWeather?.();
+  saveSoon();
+}
+
+export const resetSettings = () => changeSettings({ ...DEFAULTS, lang: settings.lang, sound: settings.sound });
+
+export function changePet(id: number, patch: Partial<Pick<Pet, 'name' | 'kind' | 'seed'>>) {
+  Object.assign(pets[id], patch);
+  refreshPet(id);
+  app.set({ pets: pets.map((p) => ({ ...p })) });
+  saveSoon();
+}
+
+export function openTab(tab: TabId) {
+  const same = app.get().tab === tab;
+  app.set({ tab: same ? null : tab, ...(tab === 'book' ? { bookDot: false } : {}) });
+}
+export const closeTab = () => app.set({ tab: null });
+
+export const toggleSound = () => session.audio?.toggle();
+export function pickTrack(track: TrackId | 'auto') {
+  changeSettings({ track });
+  if (!app.get().playing) toggleSound();
+}
+
+export const callBird = birdCall;
+export const clearWater = raftClear;
+
+export function releaseWish(text: string, color: number) {
+  if (!app.get().dark) changeSettings({ time: 'night' });
+  sendWish(text, color);
+}
+
+export function startBreathing() {
+  closeTab();
+  if (cam.target === 'under') changeSettings({ view: 'pond' });
+  breathStart();
+}
+export const stopBreathing = () => breathStop();
+
+export const toggleInterface = () => app.set({ hidden: !app.get().hidden });
+
+/** Escape closes the innermost thing that is open. */
+export function escape() {
+  if (breath.on) breathStop();
+  else closeTab();
+}
+
+export const downloadSave = () => deliver(exportSave(), `koi-niwa-${new Date().toISOString().slice(0, 10)}.json`);
+
+export async function uploadSave(file: Blob) {
+  await importSave(file);
+  // Whether sound is on belongs to this device, not to the file.
+  settings.sound = app.get().playing;
+  saveSoon();
+  pets.forEach((_, id) => refreshPet(id));
+  publishAll();
+  applySettings();
+  session.audio?.sync();
+  session.refreshWeather?.();
+}

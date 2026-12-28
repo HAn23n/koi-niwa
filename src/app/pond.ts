@@ -1,0 +1,144 @@
+/**
+ * Starts the pond and shuts it down again.
+ *
+ * Start: open the graphics context, grow the garden, compile the shaders, show the first frame, then run. Each step
+ * lets the browser breathe, so the loading screen stays alive.
+ */
+import { catShapes } from '@/scenes/actors/cat';
+import { decor } from '@/scenes/decor';
+import { gardenBase } from '@/scenes/ground';
+import { currentSeason } from '@/scenes/seasons';
+import { breath, breathStop } from '@/domain/breath';
+import { scatterLeaves } from '@/domain/leaves';
+import { pickTier, quality } from '@/domain/quality';
+import { settings } from '@/domain/settings';
+import { resetSky } from '@/domain/sky';
+import { world } from '@/domain/world';
+import { createResources, destroyResources, NoWebGLError, openContext } from '@/engine/gpu';
+import { render } from '@/engine/renderer';
+import { resize } from '@/engine/viewport';
+import { createAudio } from '@/services/audio/audio';
+import { flushSave, loadTier, saveSoon } from '@/services/storage';
+import { applySettings, resetApplied } from './applySettings';
+import { connectEvents } from './connectEvents';
+import { listenToCanvas } from './input';
+import { runLiveWeather } from './liveWeather';
+import { createLoop, type Loop } from './loop';
+import { guardContext } from './recovery';
+import { session } from './session';
+import { app } from './state';
+
+/** Lets the browser paint before the next piece of work. */
+const breathe = () =>
+  new Promise<void>((done) => {
+    setTimeout(done, 0);
+  });
+const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000;
+
+export interface Pond {
+  dispose(): void;
+}
+
+export function startPond(
+  canvas: HTMLCanvasElement,
+  overlay: (canvas: HTMLCanvasElement) => { frame(): void; dispose(): void },
+): Pond {
+  const abort = new AbortController(),
+    { signal } = abort;
+  const cleanups: (() => void)[] = [];
+
+  const fail = (error: unknown) => {
+    if (signal.aborted) return;
+    console.error(error);
+    app.set({ status: error instanceof NoWebGLError ? 'unsupported' : 'error' });
+  };
+
+  async function boot() {
+    app.set({ status: 'loading' });
+    openContext(canvas);
+    quality.auto = Math.max(isPhone() ? 1 : 0, loadTier());
+    quality.scale = 1;
+    pickTier();
+    resetSky();
+    for (const step of [gardenBase, decor, currentSeason, catShapes]) {
+      await breathe();
+      if (signal.aborted) return;
+      step();
+    }
+    const created = await createResources(signal);
+    if (signal.aborted) return;
+    if (!created) throw new Error('The graphics context was lost while starting');
+
+    resize();
+    resetApplied();
+    applySettings();
+    scatterLeaves();
+    render(true);
+
+    const layer = overlay(canvas),
+      loop = createLoop(layer.frame, fail);
+    cleanups.push(loop.stop, layer.dispose, connectEvents(), guardContext(canvas, loop, signal));
+    connectBrowser(loop);
+    listenToCanvas(canvas, signal);
+    app.set({ status: 'ready' });
+    loop.start();
+  }
+
+  function connectBrowser(loop: Loop) {
+    const audio = createAudio((playing) => {
+      settings.sound = playing;
+      app.set({ playing, settings: { ...settings } });
+      saveSoon();
+    });
+    session.audio = audio;
+    session.refreshWeather = runLiveWeather(signal);
+    cleanups.push(() => audio.dispose());
+
+    // Sound was on last time: browsers allow it again only after the first touch.
+    if (settings.sound) {
+      const types = ['click', 'keydown'] as const;
+      const start = () => {
+        for (const type of types) removeEventListener(type, start);
+        if (!audio.on) audio.toggle();
+      };
+      for (const type of types) addEventListener(type, start, { signal });
+    }
+
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const readMotion = () => {
+      world.reducedMotion = motion.matches;
+    };
+    readMotion();
+    motion.addEventListener('change', readMotion, { signal });
+
+    const fit = new ResizeObserver(() => {
+      loop.fit();
+    });
+    fit.observe(canvas);
+    cleanups.push(() => fit.disconnect());
+
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        audio.setHidden(document.hidden);
+        if (document.hidden) flushSave();
+      },
+      { signal },
+    );
+    addEventListener('pagehide', flushSave, { signal });
+  }
+
+  boot().catch(fail);
+
+  return {
+    dispose() {
+      abort.abort();
+      if (breath.on) breathStop();
+      flushSave();
+      for (const cleanup of cleanups.reverse()) cleanup();
+      cleanups.length = 0;
+      destroyResources();
+      session.audio = session.refreshWeather = null;
+    },
+  };
+}
