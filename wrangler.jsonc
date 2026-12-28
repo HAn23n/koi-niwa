@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "koi-niwa",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
   // A static site: no Worker code runs, so requests are free and unlimited.
   "assets": { "directory": "./dist", "not_found_handling": "404-page" },
 }

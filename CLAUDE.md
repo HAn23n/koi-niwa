@@ -32,4 +32,5 @@ An interactive koi pond for the browser. WebGL2 without a 3D library, TypeScript
 
 - Built but switched off: the focus timer (`src/app/features.ts`). On hold: a phone widget.
 - Not tried yet: real phones, screens above 60 Hz.
-- After the first deploy, set `VITE_SITE_URL` to the public address in the Cloudflare build settings so link previews show the picture.
+- Live at https://koi-niwa.rito555za.workers.dev. Cloudflare builds and publishes every push to `main`, whether or not CI passed, so run the quick checks first.
+- A different address: change `VITE_SITE_URL` in `.env`. Link previews need it.

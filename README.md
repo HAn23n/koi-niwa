@@ -2,6 +2,8 @@
 
 ![บ่อปลาคาร์ปในฤดูซากุระ](public/og.jpg)
 
+**เล่นได้ที่ [koi-niwa.rito555za.workers.dev](https://koi-niwa.rito555za.workers.dev)**
+
 บ่อปลาคาร์ปในสวนญี่ปุ่นที่เปิดเล่นได้ในเบราว์เซอร์ ให้อาหารปลา เปลี่ยนฤดูกาล ฟังเพลง หรือเปิดทิ้งไว้เฉยๆ ก็ได้ ใช้ได้ทั้งภาษาไทยและอังกฤษ ไม่ต้องสมัครสมาชิก ข้อมูลอยู่ในเครื่องของผู้เล่นเท่านั้น
 
 _An interactive Japanese koi pond for the browser, in Thai and English. [English below](#english)._
@@ -34,7 +36,7 @@ npm run dev
 
 **Vercel**: นำเข้า repo นี้ได้เลย ค่าทั้งหมดอยู่ใน `vercel.json` แล้ว
 
-เมื่อรู้ที่อยู่เว็บแล้ว ให้ตั้งตัวแปร `VITE_SITE_URL` (เช่น `https://koi-niwa.example.workers.dev`) ในหน้าตั้งค่า build เพื่อให้รูปขึ้นตอนแชร์ลิงก์
+ถ้าย้ายไปใช้ที่อยู่อื่น ให้แก้ `VITE_SITE_URL` ใน `.env` เพื่อให้รูปขึ้นตอนแชร์ลิงก์
 
 ## โครงสร้าง
 
@@ -72,6 +74,6 @@ npm run dev
 - **Checks:** `npm run lint`, `npm test`, `npm run test:e2e`, `npm run test:visual`, `npm run test:leaks`. Run `npx playwright install chromium` once before the browser tests.
 - **Performance:** `npm run dev`, then open `/tests/bench/`.
 - **Deploy to Cloudflare:** create a Workers project from this repository with build command `npm run build` and deploy command `npx wrangler deploy`. Vercel works too; its settings are in `vercel.json`.
-- **Link previews:** set `VITE_SITE_URL` to the public address when building.
+- **Link previews:** `VITE_SITE_URL` in `.env` must match the public address.
 - **Open in English:** add `?lang=en` to the address.
 - **Design notes:** [docs/architecture.md](docs/architecture.md).
