@@ -70,11 +70,16 @@ One record in localStorage, `koi-niwa`, with a `version`. The same record is the
 
 `public/_headers` (Cloudflare) and `vercel.json` must agree. A test compares them.
 
+## Music from Spotify
+
+A pasted link is reduced to a kind and an id (`domain/musicLink.ts`) and opened in Spotify's own player, an iframe in `ui/components/LinkPlayer.tsx`. None of its scripts run on our page, and nothing is requested before a link is opened. The player cannot be paused or turned down from outside, so switching the sound off removes it. The two header files allow `open.spotify.com` in `frame-src`.
+
 ## How to add…
 
 - **a setting:** add it to `Settings`, `DEFAULTS` and either `OPTIONS` or `LIMITS` in `domain/settings.ts`, then a control in one of `ui/tabs`. TypeScript asks for the translations.
 - **a season:** write `scenes/seasons/<name>.ts` that returns a `SeasonKit`, and register it in `scenes/seasons/index.ts`. Light tints are in `domain/sky.ts`.
-- **a record:** add it to `domain/tracks.ts` and a function to `TRK` in `services/audio/music.ts`.
+- **a piece of music:** add it to `domain/tracks.ts` and a function to `TRK` in `services/audio/music.ts`. The dial of the radio takes its stops from the same list; eight fit on a phone.
+- **a moment in the collection book:** add it to a page in `domain/book.ts`, call `found()` when it happens, and draw it in `ui/components/Sketch.tsx`.
 - **a language:** copy `ui/i18n/en.ts`, translate it, and add it to `Language`, `OPTIONS.lang`, `MESSAGES` and `LOCALES`. The language button in the corner switches between two, so it needs a new design for three.
 
 ## Changing how it looks

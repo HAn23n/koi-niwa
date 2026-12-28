@@ -6,6 +6,7 @@ import { cam, viewport } from '@/domain/camera';
 import { launchFireworks } from '@/domain/fireworks';
 import { refreshPet } from '@/domain/fish';
 import { raftClear } from '@/domain/leaves';
+import { parseMusicLink } from '@/domain/musicLink';
 import { type Pet, pets } from '@/domain/pets';
 import { DEFAULTS, type Settings, settings } from '@/domain/settings';
 import { asCustom } from '@/domain/quality';
@@ -52,17 +53,31 @@ export function changePet(id: number, patch: Partial<Pick<Pet, 'name' | 'kind' |
 
 export function openTab(tab: TabId) {
   const same = app.get().tab === tab;
-  app.set({ tab: same ? null : tab, ...(tab === 'book' ? { bookDot: false } : {}) });
+  app.set({ tab: same ? null : tab });
 }
 export const closeTab = () => app.set({ tab: null });
+export const bookRead = () => app.set({ bookNew: [] });
 
 export const toggleSound = () => session.audio?.toggle();
-export const playFiles = (files: File[]) => session.audio?.playFiles(files);
-export const skipFile = (by: number) => session.audio?.skipFile(by);
 export function pickTrack(track: TrackId | 'auto') {
-  session.audio?.useRecords();
+  closeLink();
   changeSettings({ track });
   if (!app.get().playing) toggleSound();
+}
+
+/** Plays a Spotify link instead of the garden's music. False when the link cannot be read. */
+export function openLink(text: string) {
+  const link = parseMusicLink(text);
+  if (!link) return false;
+  app.set({ link });
+  session.audio?.useGuest(true);
+  changeSettings({ musicLink: text.trim() });
+  if (!app.get().playing) toggleSound();
+  return true;
+}
+export function closeLink() {
+  app.set({ link: null });
+  session.audio?.useGuest(false);
 }
 
 export const callBird = birdCall;

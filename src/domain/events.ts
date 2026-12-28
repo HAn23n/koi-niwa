@@ -25,7 +25,7 @@ export interface Events {
   grownUp: [name: string];
   wishInk: [text: string, slot: number, color: number];
   wishesChanged: [];
-  found: [id: BookId, first: boolean];
+  found: [id: BookId];
   breath: [];
   calmDone: [];
 }

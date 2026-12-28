@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dock, expect, openPond, readSave, test } from '../support/pond';
 
@@ -101,7 +102,7 @@ test('keeps settings and fish after a reload', async ({ page }) => {
   await page.getByRole('button', { name: 'หิมะ', exact: true }).click();
   await dock(page, 'ปลา').click();
   await page.getByLabel('ชื่อปลาตัวที่ 1').fill('ทองคำ');
-  expect(await readSave(page)).toMatchObject({ app: 'koi-niwa', version: 1, settings: { theme: 'winter' } });
+  expect(await readSave(page)).toMatchObject({ app: 'koi-niwa', version: 2, settings: { theme: 'winter' } });
   await openPond(page);
   await dock(page, 'ปลา').click();
   await expect(page.getByLabel('ชื่อปลาตัวที่ 1')).toHaveValue('ทองคำ');
@@ -258,11 +259,11 @@ test('plays and stops music', async ({ page }) => {
   await openPond(page, '/?lang=en');
   await dock(page, 'Sound').click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.locator('.tt')).toHaveClass(/on/);
-  await page.getByRole('button', { name: 'Next record' }).click();
+  await expect(page.locator('.radio')).toHaveClass(/on/);
+  await page.getByRole('button', { name: 'Next music' }).click();
   await expect(page.locator('.now b')).toHaveText('Sakura in Bloom');
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(page.locator('.tt')).not.toHaveClass(/on/);
+  await expect(page.locator('.radio')).not.toHaveClass(/on/);
 });
 
 test('keyboard: M for sound, H to hide, Escape to close, and none of them while typing', async ({ page }) => {
@@ -299,4 +300,61 @@ test('hiding the interface leaves no button behind but the eye', async ({ page }
   await openPond(page, '/?lang=en');
   await page.keyboard.press('h');
   for (const button of await page.locator('.corner button:not(.eye)').all()) await expect(button).toBeHidden();
+});
+
+test('the book opens where something is new and turns its pages', async ({ page }) => {
+  await openPond(page);
+  await dock(page, 'โคม').click();
+  await page.getByRole('button', { name: 'ปล่อยเรือกระดาษ' }).click();
+  await page.locator('#dock-book').click();
+  await expect(page.getByRole('heading', { name: 'ช่วงเวลาของเรา' })).toBeVisible();
+  await expect(page.locator('.find.fresh')).toHaveText(/ปล่อยเรือกระดาษ/);
+  await page.getByRole('button', { name: 'หน้าก่อน' }).click();
+  await expect(page.getByRole('heading', { name: 'ฟ้าและฤดูกาล' })).toBeVisible();
+  expect((await readSave(page)).book).toHaveProperty('boat');
+});
+
+test('plays a Spotify link in its own player, as far as the published site allows', async ({ page }) => {
+  // The rules the site is published with. A forbidden frame logs an error, which fails the test.
+  const policy = /Content-Security-Policy: (.*)/.exec(readFileSync('public/_headers', 'utf8'))![1].trim();
+  await page.route(
+    (url) => url.pathname === '/' && url.hostname === 'localhost',
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
+    },
+  );
+  const asked: string[] = [];
+  await page.route(/spotify/, (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: 'player' });
+  });
+  await openPond(page);
+  const field = page.getByLabel('วางลิงก์จาก Spotify');
+  const open = async (link: string) => {
+    if (!(await field.isVisible())) await dock(page, 'เสียง').click();
+    await field.fill(link);
+    await page.getByRole('button', { name: 'เปิด', exact: true }).click();
+  };
+  await open('https://example.com/song');
+  await expect(page.getByText('อ่านลิงก์นี้ไม่ได้')).toBeVisible();
+  expect(asked).toEqual([]);
+
+  await open('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC');
+  await expect(page.locator('.player iframe')).toHaveAttribute('src', /spotify\.com\/embed\/track/);
+  await expect(page.frameLocator('.player iframe').getByText('player')).toBeVisible();
+
+  // Turning the sound off silences it, and tuning the radio goes back to the garden's own music.
+  await page.locator('.sound-button').click();
+  await expect(page.locator('.player')).toHaveCount(0);
+  await page.locator('.sound-button').click();
+  await expect(page.locator('.player')).toBeVisible();
+  // Hidden with the interface, it must not catch the keyboard either.
+  await page.locator('.eye').click();
+  await expect(page.locator('.player[inert]')).toHaveCSS('opacity', '0');
+  await page.locator('.eye').click();
+  await expect(page.locator('.player')).not.toHaveAttribute('inert');
+  await page.getByRole('button', { name: 'เพลงถัดไป' }).click();
+  await expect(page.locator('.player')).toHaveCount(0);
+  await expect(page.locator('.sound-button')).toHaveAttribute('aria-pressed', 'true');
 });

@@ -2,6 +2,7 @@
 import { stopBreathing } from '@/app/actions';
 import type { Toast } from '@/app/state';
 import { useMessages } from '../i18n';
+import { Sketch } from './Sketch';
 import { useApp } from '../useApp';
 
 export function StatusScreen() {
@@ -66,7 +67,8 @@ export function ToastMessage() {
   return (
     <div className="toast-area" role="status">
       {toast && (
-        <div className="toast" key={toast.id}>
+        <div className={toast.kind === 'found' ? 'toast found' : 'toast'} key={toast.id}>
+          {toast.kind === 'found' && <Sketch of={toast.item} />}
           {text(toast)}
         </div>
       )}

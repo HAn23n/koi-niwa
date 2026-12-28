@@ -1,4 +1,5 @@
 /** Paper boats: set afloat from the near bank, carried by the wind, gone after a couple of minutes. */
+import { found } from '@/domain/book';
 import { clearance } from '@/domain/pond';
 import { settings } from '@/domain/settings';
 import { ripple, world } from '@/domain/world';
@@ -27,6 +28,7 @@ export function releaseBoat() {
   if (boats.length >= MAX_BOATS) boats.shift();
   boats.push({ x, z, vx: rand(-0.04, 0.04), vz: -rand(0.07, 0.11), yaw: rand(-2.2, -0.9), age: 0, color: made++ % 4 });
   ripple(x, z, 0.06, -0.03);
+  found('boat');
 }
 
 /** A tap pushes a boat away from the finger. */

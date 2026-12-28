@@ -2,11 +2,11 @@
  * What the interface shows. The simulation owns the live data; this holds copies that change only when something
  * worth redrawing happened, so React never runs inside the frame loop.
  */
-import { type Book, book } from '@/domain/book';
+import { type Book, type BookId, book } from '@/domain/book';
 import type { BreathPhase } from '@/domain/breath';
+import type { MusicLink } from '@/domain/musicLink';
 import { type Pet, pets } from '@/domain/pets';
 import { type Settings, settings } from '@/domain/settings';
-import type { LocalSong } from '@/services/audio/localPlayer';
 import { createStore } from './createStore';
 
 export type Status =
@@ -20,7 +20,7 @@ export type Status =
   | 'error';
 export type TabId = 'scene' | 'garden' | 'fish' | 'life' | 'sound' | 'wish' | 'prefs' | 'book';
 export type Toast =
-  | { id: number; kind: 'found'; item: keyof Book }
+  | { id: number; kind: 'found'; item: BookId }
   | { id: number; kind: 'grownUp'; name: string }
   | { id: number; kind: 'calmDone' };
 export type LiveWeather = { state: 'loading' } | { state: 'failed' } | { state: 'ok'; wind: number; at: number };
@@ -48,13 +48,13 @@ export interface AppState {
   settings: Settings;
   pets: Pet[];
   book: Book;
-  /** Something new is in the book. */
-  bookDot: boolean;
+  /** Stamped since the book was last opened. */
+  bookNew: BookId[];
   tab: TabId | null;
   hidden: boolean;
   playing: boolean;
-  /** The file from the device that is playing instead of a record. */
-  localSong: LocalSong | null;
+  /** Music from elsewhere that plays instead of the garden's own. */
+  link: MusicLink | null;
   /** Evening or night, when lanterns glow. */
   dark: boolean;
   live: LiveWeather;
@@ -72,11 +72,11 @@ export const app = createStore<AppState>({
   settings: { ...settings },
   pets: pets.map((p) => ({ ...p })),
   book: { ...book },
-  bookDot: false,
+  bookNew: [],
   tab: null,
   hidden: false,
   playing: false,
-  localSong: null,
+  link: null,
   dark: false,
   live: { state: 'loading' },
   breath: null,

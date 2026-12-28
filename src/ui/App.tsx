@@ -6,6 +6,7 @@ import type { WallpaperId } from '@/services/wallpaper';
 import { Corner } from './components/Corner';
 import { Dock } from './components/Dock';
 import { FocusTimer } from './components/FocusTimer';
+import { LinkPlayer } from './components/LinkPlayer';
 import { Breathing, StatusScreen, ToastMessage, Veil } from './components/Messages';
 import { Panel } from './components/Panel';
 import { StatsLine } from './components/StatsLine';
@@ -56,6 +57,7 @@ export function App() {
           <Breathing />
           <ToastMessage />
           <StatsLine />
+          <LinkPlayer />
         </>
       )}
       <Veil />

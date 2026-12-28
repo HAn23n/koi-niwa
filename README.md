@@ -62,7 +62,7 @@ tests/         unit, e2e, visual, leaks, bench
 
 ## English
 
-A koi pond in a Japanese garden. Feed the fish, change the season, play a record, or just leave it open. Everything is drawn and played live by code: there are no image or sound files.
+A koi pond in a Japanese garden. Feed the fish, change the season, tune the radio, or just leave it open. Everything is drawn and played live by code: there are no image or sound files.
 
 Needs Node.js 22.12 or newer:
 

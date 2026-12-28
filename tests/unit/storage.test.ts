@@ -31,7 +31,7 @@ describe('saving', () => {
     settings.theme = 'winter';
     pets[1].meals = 42;
     pets[1].name = 'Taro';
-    book.frog = { d: '2026-12-28', n: 3 };
+    book.frog = '2026-12-28';
     saveNow();
     settings.theme = 'garden';
     pets[1].meals = 0;
@@ -40,7 +40,15 @@ describe('saving', () => {
     loadSave();
     expect(settings.theme).toBe('winter');
     expect(pets[1]).toMatchObject({ meals: 42, name: 'Taro' });
-    expect(book.frog).toEqual({ d: '2026-12-28', n: 3 });
+    expect(book.frog).toBe('2026-12-28');
+  });
+  it('keeps the days from the time when the book still counted', () => {
+    memory.set(
+      SAVE_KEY,
+      '{"app":"koi-niwa","version":1,"book":{"frog":{"d":"2026-12-28","n":3},"cat":null,"moon":{"n":2}}}',
+    );
+    loadSave();
+    expect(book).toEqual({ frog: '2026-12-28' });
   });
   it.each(['{broken', '[]', '{"app":"other","version":1}', '""'])('starts fresh from %s', (text) => {
     memory.set(SAVE_KEY, text);

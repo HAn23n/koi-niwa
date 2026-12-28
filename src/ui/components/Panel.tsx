@@ -30,7 +30,7 @@ export function Panel({ tab, onWallpaper }: { tab: TabId; onWallpaper(id: Wallpa
     closeTab();
   };
   return (
-    <section className="panel" id="panel" aria-labelledby="panel-title">
+    <section className={tab === 'book' ? 'panel paper' : 'panel'} id="panel" aria-labelledby="panel-title">
       <header>
         <h2 id="panel-title">{t.tabs[tab]}</h2>
         <button type="button" className="panel-close" aria-label={t.close} onClick={close}>

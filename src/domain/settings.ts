@@ -1,5 +1,6 @@
 /** Everything the player can change, with its defaults and allowed values. */
 import { CITIES, type CityId } from '@/domain/cities';
+import { parseMusicLink } from '@/domain/musicLink';
 import { TRACKS, type TrackId } from '@/domain/tracks';
 
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night';
@@ -66,6 +67,8 @@ export interface Settings {
   fireflies: number;
   frog: boolean;
   track: TrackId | 'auto';
+  /** The last Spotify link, kept for next time. */
+  musicLink: string;
   volM: number;
   volN: number;
   sound: boolean;
@@ -138,6 +141,7 @@ export const DEFAULTS: Settings = {
   fireflies: 30,
   frog: true,
   track: 'auto',
+  musicLink: '',
   volM: 0.8,
   volN: 0.8,
   sound: false,
@@ -215,6 +219,8 @@ export function parseSettings(raw: unknown): Partial<Settings> {
     } else if (limits) {
       if (typeof value === 'number' && value >= limits[0] && value <= limits[1])
         out[key] = WHOLE.has(key) ? Math.round(value) : value;
+    } else if (key === 'musicLink') {
+      if (typeof value === 'string' && value.length < 500 && (!value || parseMusicLink(value))) out[key] = value;
     } else if (typeof value === 'boolean') out[key] = value;
   }
   // Older saves had one switch for both kinds of lamp.

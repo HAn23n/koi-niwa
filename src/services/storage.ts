@@ -7,7 +7,7 @@ import { type Pet, parsePets, pets } from '@/domain/pets';
 import { type Settings, parseSettings, settings } from '@/domain/settings';
 
 export const SAVE_KEY = 'koi-niwa';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const PERF_KEY = 'koi-niwa-perf-2';
 const MAX_IMPORT_BYTES = 200_000;
 
@@ -25,7 +25,15 @@ export class InvalidSaveError extends Error {}
  * Upgrades from version n to n + 1. When the shape of the record changes, raise SAVE_VERSION and add a step here;
  * never edit an old step, because saves of every age pass through them in order.
  */
-const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<string, unknown>> = {};
+const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<string, unknown>> = {
+  // The book used to count how often each moment was seen; now it keeps only the first day.
+  1: (save) => ({
+    ...save,
+    book: Object.fromEntries(
+      Object.entries((save.book ?? {}) as Record<string, { d?: unknown } | null>).map(([id, seen]) => [id, seen?.d]),
+    ),
+  }),
+};
 
 export function migrate(raw: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;

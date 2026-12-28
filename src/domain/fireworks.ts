@@ -1,4 +1,5 @@
 /** A short show of fireworks above the far bank. Only the shells are simulated; their sparks are drawn from age. */
+import { found } from '@/domain/book';
 import { emit } from '@/domain/events';
 import { rand } from '@/shared/math';
 
@@ -32,6 +33,7 @@ export function launchFireworks() {
       seed: seed * 7 + i,
     });
   seed++;
+  found('fireworks');
 }
 
 export function stepFireworks(dt: number) {

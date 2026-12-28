@@ -159,12 +159,12 @@ describe('small rules', () => {
   it('drops book entries it cannot trust', () => {
     expect(
       parseBook({
-        frog: { d: '2026-01-02', n: 2 },
-        cat: { d: '<b>', n: 1 },
-        dragon: { d: '2026-01-02', n: 1 },
-        snow: { d: '2026-01-02', n: 'x' },
+        frog: '2026-01-02',
+        cat: '<b>',
+        dragon: '2026-01-02',
+        snow: 20260102,
       }),
-    ).toEqual({ frog: { d: '2026-01-02', n: 2 } });
+    ).toEqual({ frog: '2026-01-02' });
   });
   it('grows the same garden from the same seed', () => {
     const a = createRng(77),

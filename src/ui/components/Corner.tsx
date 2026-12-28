@@ -7,7 +7,7 @@ export function Corner() {
   const t = useMessages(),
     playing = useApp((s) => s.playing),
     hidden = useApp((s) => s.hidden);
-  const dot = useApp((s) => s.bookDot),
+  const dot = useApp((s) => s.bookNew.length > 0 && s.tab !== 'book'),
     bookOpen = useApp((s) => s.tab === 'book'),
     lang = useApp((s) => s.settings.lang);
   const sound = playing ? t.soundOff : t.soundOn,

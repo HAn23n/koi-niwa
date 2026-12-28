@@ -100,14 +100,11 @@ export function startPond(
   }
 
   function connectBrowser(loop: Loop) {
-    const audio = createAudio(
-      (playing) => {
-        settings.sound = playing;
-        app.set({ playing, settings: { ...settings } });
-        saveSoon();
-      },
-      (localSong) => app.set({ localSong }),
-    );
+    const audio = createAudio((playing) => {
+      settings.sound = playing;
+      app.set({ playing, settings: { ...settings } });
+      saveSoon();
+    });
     session.audio = audio;
     session.refreshWeather = runLiveWeather(signal);
     cleanups.push(() => audio.dispose());

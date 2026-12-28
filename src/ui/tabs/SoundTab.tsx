@@ -1,107 +1,198 @@
-import { type CSSProperties, useRef } from 'react';
-import { pickTrack, playFiles, skipFile, toggleSound } from '@/app/actions';
+import { type CSSProperties, type FormEvent, useState } from 'react';
+import { changeSettings, closeLink, closeTab, openLink, pickTrack, toggleSound } from '@/app/actions';
 import { currentTrack, TRACKS } from '@/domain/tracks';
-import { Chip, Group, Note, Range } from '../components/controls';
+import { Chip, Group, Label, Note } from '../components/controls';
 import { Icon } from '../components/Icon';
 import { useMessages } from '../i18n';
 import { useApp } from '../useApp';
 
-const SEASON_LABEL = '#efe6d0';
-const labelColor = (color: string) => ({ '--lc': color }) as CSSProperties;
+/** Everything the needle can stop at. */
+const STOPS = [{ id: 'auto' as const, color: '#f7ecd0' }, ...TRACKS];
+const vars = (values: Record<string, string | number>) => values as CSSProperties;
 
-/** A turntable with a shelf of records under it. */
 export function SoundTab() {
-  const { sound: t } = useMessages(),
-    playing = useApp((s) => s.playing),
-    song = useApp((s) => s.localSong),
-    picker = useRef<HTMLInputElement>(null),
-    settings = useApp((s) => s.settings);
-  const id = currentTrack(settings),
-    index = TRACKS.findIndex((track) => track.id === id),
-    [title, about] = t.tracks[id];
-  const step = (by: number) =>
-    song ? skipFile(by) : pickTrack(TRACKS[(index + by + TRACKS.length) % TRACKS.length].id);
+  const { sound: t } = useMessages();
   return (
     <>
-      <Group>
-        <div className={playing ? 'tt on' : 'tt'}>
-          {/* A new key replays the animation of a record being laid down. */}
-          <button type="button" key={id} className="plate swap" tabIndex={-1} aria-hidden="true" onClick={toggleSound}>
-            <span className="disc" style={labelColor(TRACKS[index].color)}>
-              <i />
-            </span>
-            <span className="sheen" />
-          </button>
-          <Tonearm />
-        </div>
-        <div className="nowrow">
-          <div className="now" aria-live="polite">
-            <b>{song ? song.name : title}</b>
-            <span>{song ? t.fileOf(song.index + 1, song.count) : about}</span>
-          </div>
-          <div className="ctl">
-            <button type="button" aria-label={t.previous} onClick={() => step(-1)}>
-              <Icon name="previous" />
-            </button>
-            <button type="button" className="play" aria-label={playing ? t.stop : t.play} onClick={toggleSound}>
-              <Icon name={playing ? 'pause' : 'play'} />
-            </button>
-            <button type="button" aria-label={t.next} onClick={() => step(1)}>
-              <Icon name="next" />
-            </button>
-          </div>
-        </div>
-        <div className="shelf" role="group" aria-label={t.shelf}>
-          {[{ id: 'auto' as const, color: SEASON_LABEL }, ...TRACKS].map((record) => (
-            <button
-              key={record.id}
-              type="button"
-              className="rec"
-              aria-pressed={!song && settings.track === record.id}
-              onClick={() => pickTrack(record.id)}
-            >
-              <i style={labelColor(record.color)} />
-              <span>{record.id === 'auto' ? t.bySeason : t.tracks[record.id][0]}</span>
-            </button>
-          ))}
-        </div>
-      </Group>
-      <Group>
-        <Chip onClick={() => picker.current?.click()}>{t.ownMusic}</Chip>
-        <input
-          ref={picker}
-          type="file"
-          accept="audio/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            playFiles([...(e.target.files ?? [])]);
-            e.target.value = '';
-          }}
-        />
-        <Note>{t.ownMusicNote}</Note>
-      </Group>
-      <Range setting="volM" title={t.music} min={0} max={1} step={0.05} />
-      <Range setting="volN" title={t.nature} min={0} max={1} step={0.05} />
+      <Radio />
       <Note>{t.natureNote}</Note>
+      <LinkForm />
     </>
   );
 }
 
-const Tonearm = () => (
-  <div className="arm">
-    <svg viewBox="0 0 90 150" aria-hidden="true">
-      <circle cx="66" cy="22" r="15" fill="#6d6558" />
-      <circle cx="66" cy="22" r="8" fill="#cfc7b4" />
-      <path
-        d="M66 22 62 96 40 128"
-        fill="none"
-        stroke="#e4dcc8"
-        strokeWidth="4.5"
-        strokeLinejoin="round"
-        strokeLinecap="round"
+/** A wooden radio: the needle picks the music, one knob is for the music and one for the sounds of the garden. */
+function Radio() {
+  const { sound: t } = useMessages(),
+    playing = useApp((s) => s.playing),
+    link = useApp((s) => s.link),
+    settings = useApp((s) => s.settings);
+  const [title, about] = link ? [t.fromLink, t.fromNote] : t.tracks[currentTrack(settings)],
+    stop = STOPS.findIndex((s) => s.id === settings.track),
+    name = (i: number) => (STOPS[i].id === 'auto' ? t.bySeason : t.tracks[STOPS[i].id][0]);
+  // From what is heard, so that leaving "by season" never lands on the same music again.
+  const step = (by: number) => {
+    const heard = TRACKS.findIndex((s) => s.id === currentTrack(settings));
+    pickTrack(TRACKS[(heard + by + TRACKS.length) % TRACKS.length].id);
+  };
+  return (
+    <div className={playing ? 'radio on' : 'radio'}>
+      <div className="grille" aria-hidden="true">
+        <i />
+        <Lattice />
+      </div>
+      <div className="dial">
+        <div className="now" aria-live="polite">
+          <b>{title}</b>
+          <span>{about}</span>
+        </div>
+        <div className={link ? 'scale idle' : 'scale'} style={vars({ '--at': stop / (STOPS.length - 1) })}>
+          <input
+            type="range"
+            min={0}
+            max={STOPS.length - 1}
+            step={1}
+            value={stop}
+            aria-label={t.tune}
+            aria-valuetext={name(stop)}
+            onChange={(e) => pickTrack(STOPS[Number(e.target.value)].id)}
+          />
+          <div className="stops" aria-hidden="true">
+            {STOPS.map((s, i) => (
+              <span key={s.id} className={i === stop ? 'here' : undefined} style={vars({ '--lc': s.color })}>
+                {t.short[s.id]}
+              </span>
+            ))}
+          </div>
+          <i className="needle" />
+        </div>
+      </div>
+      <div className="knobs">
+        <Knob setting="volM" title={t.music} />
+        <div className="ctl">
+          <button type="button" aria-label={t.previous} onClick={() => step(-1)}>
+            <Icon name="previous" />
+          </button>
+          <button type="button" className="play" aria-label={playing ? t.stop : t.play} onClick={toggleSound}>
+            <Icon name={playing ? 'pause' : 'play'} />
+          </button>
+          <button type="button" aria-label={t.next} onClick={() => step(1)}>
+            <Icon name="next" />
+          </button>
+        </div>
+        <Knob setting="volN" title={t.nature} />
+      </div>
+    </div>
+  );
+}
+
+/** A brass knob. Underneath it is an ordinary slider, so it can be dragged sideways or moved with the arrow keys. */
+function Knob({ setting, title }: { setting: 'volM' | 'volN'; title: string }) {
+  const value = useApp((s) => s.settings[setting]),
+    { off } = useMessages(),
+    text = value < 0.01 ? off : `${Math.round(value * 100)}%`;
+  return (
+    <div className="knob" style={vars({ '--v': value })}>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={value}
+        aria-label={title}
+        aria-valuetext={text}
+        onChange={(e) => changeSettings({ [setting]: Number(e.target.value) })}
       />
-      <path d="m45 119-13 17 8 6 12-17Z" fill="#e4dcc8" />
-    </svg>
-  </div>
+      <i />
+      <b>{title}</b>
+      <small>{text}</small>
+    </div>
+  );
+}
+
+/** The hemp leaf pattern of Japanese lattice work: triangles, each split from its middle. */
+const SIDE = 30,
+  TALL = SIDE * 0.866,
+  LEAF = (() => {
+    const line = (...p: number[]) => `M${p.slice(0, 2).map(round)}L${p.slice(2).map(round)}`,
+      out: string[] = [];
+    for (let row = 0; row < 2; row++)
+      for (let i = -1; i < 2; i++) {
+        const shift = row ? SIDE / 2 : 0,
+          x = i * SIDE + shift,
+          y = row * TALL,
+          up = [
+            [x, y],
+            [x + SIDE, y],
+            [x + SIDE / 2, y + TALL],
+          ],
+          down = [
+            [x + SIDE / 2, y + TALL],
+            [x - SIDE / 2, y + TALL],
+            [x, y],
+          ];
+        for (const corners of [up, down]) {
+          const cx = (corners[0][0] + corners[1][0] + corners[2][0]) / 3,
+            cy = (corners[0][1] + corners[1][1] + corners[2][1]) / 3;
+          corners.forEach(([a, b], k) => {
+            const [c, d] = corners[(k + 1) % 3];
+            out.push(line(a, b, c, d), line(a, b, cx, cy));
+          });
+        }
+      }
+    return out.join('');
+  })();
+function round(n: number) {
+  return Math.round(n * 100) / 100;
+}
+const Lattice = () => (
+  <svg width="100%" height="100%">
+    <pattern id="hemp" width={SIDE} height={TALL * 2} patternUnits="userSpaceOnUse">
+      <path d={LEAF} stroke="#1c1008" strokeWidth="2.4" transform="translate(0 1.2)" />
+      <path d={LEAF} stroke="#a87443" strokeWidth="1.7" />
+      <path d={LEAF} stroke="#d9a870" strokeWidth="0.5" transform="translate(0 -0.5)" />
+    </pattern>
+    <rect width="100%" height="100%" fill="url(#hemp)" />
+  </svg>
 );
+
+/** Music from elsewhere, by its link. */
+function LinkForm() {
+  const { sound: t } = useMessages(),
+    last = useApp((s) => s.settings.musicLink),
+    open = useApp((s) => s.link !== null),
+    [text, setText] = useState(last),
+    [bad, setBad] = useState(false);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!openLink(text)) setBad(true);
+    // The player needs the room on a phone.
+    else if (innerWidth <= 760) closeTab();
+  };
+  return (
+    <Group>
+      <Label title={t.mine} />
+      <form className="link" onSubmit={submit} noValidate>
+        <input
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          value={text}
+          placeholder={t.paste}
+          aria-label={t.paste}
+          aria-invalid={bad}
+          aria-describedby="link-note"
+          onChange={(e) => {
+            setText(e.target.value);
+            setBad(false);
+          }}
+        />
+        <button type="submit">{t.open}</button>
+      </form>
+      <p id="link-note" className={bad ? 'note warn' : 'note'} aria-live="polite">
+        {bad ? t.badLink : t.linkNote}
+      </p>
+      {open && <Chip onClick={closeLink}>{t.closeLink}</Chip>}
+    </Group>
+  );
+}

@@ -36,9 +36,9 @@ export function connectEvents() {
     on('petsChanged', saveSoon),
     on('fed', publishPets),
     on('grownUp', (name) => toast({ kind: 'grownUp', name })),
-    on('found', (item, first) => {
-      app.set({ book: { ...book }, ...(first && app.get().tab !== 'book' ? { bookDot: true } : {}) });
-      if (first && settings.bookT) toast({ kind: 'found', item });
+    on('found', (item) => {
+      app.set({ book: { ...book }, bookNew: [...app.get().bookNew, item] });
+      if (settings.bookT) toast({ kind: 'found', item });
       saveSoon();
     }),
     on('breath', () => app.set({ breath: breath.on ? { phase: breath.phase, minutes: breath.minutes } : null })),
