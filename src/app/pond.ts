@@ -7,6 +7,7 @@
 import { birdShapes } from '@/scenes/actors/bird';
 import { catShapes } from '@/scenes/actors/cat';
 import { turtleShapes } from '@/scenes/actors/turtle';
+import { corner } from '@/scenes/corner';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
 import { currentSeason } from '@/scenes/seasons';
@@ -66,7 +67,7 @@ export function startPond(
     quality.scale = 1;
     pickGraphics(devicePixelRatio);
     resetSky();
-    for (const step of [gardenBase, decor, currentSeason, catShapes, turtleShapes, birdShapes]) {
+    for (const step of [gardenBase, decor, corner, currentSeason, catShapes, turtleShapes, birdShapes]) {
       await breathe();
       if (signal.aborted) return;
       step();
@@ -91,11 +92,14 @@ export function startPond(
   }
 
   function connectBrowser(loop: Loop) {
-    const audio = createAudio((playing) => {
-      settings.sound = playing;
-      app.set({ playing, settings: { ...settings } });
-      saveSoon();
-    });
+    const audio = createAudio(
+      (playing) => {
+        settings.sound = playing;
+        app.set({ playing, settings: { ...settings } });
+        saveSoon();
+      },
+      (localSong) => app.set({ localSong }),
+    );
     session.audio = audio;
     session.refreshWeather = runLiveWeather(signal);
     cleanups.push(() => audio.dispose());

@@ -149,16 +149,30 @@ export const ROCK = toWorld(1118, 935);
 export const swimDist = (x: number, z: number) =>
   settings.turtle ? Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2) : shoreDist(x, z);
 
-export const FLOAT_LAMPS = [
+/* Every place a lamp can stand. The first ones are used first. */
+const FLOAT_SPOTS = [
   [545, 800],
   [835, 505],
   [905, 1000],
+  [700, 660],
+  [420, 640],
+  [1010, 640],
+  [640, 960],
+  [720, 500],
 ].map((p) => toWorld(p[0], p[1]));
 
-export const DECK_LAMPS = [
+const DECK_SPOTS = [
   [0.052, 0.13],
   [0.66, 0.12],
+  [0.95, 0.14],
+  [0.36, 0.1],
 ].map((q) => deckPoint(q[0], q[1]));
+
+export const floatLamps = () => (settings.floatLamps ? FLOAT_SPOTS.slice(0, settings.floatN) : []);
+export const deckLamps = () => (settings.lamps ? DECK_SPOTS.slice(0, settings.lampN) : []);
+
+/** Where the pair of kingfishers sits, on the branch in the far right corner. */
+export const PAIR_PERCH = [2.14, 0.62, -3.9];
 
 const pads = new Float32Array(PADS.length * 4);
 /** Where every lily pad has drifted to, and the cosine and sine of its turn. */

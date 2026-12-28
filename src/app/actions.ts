@@ -55,7 +55,10 @@ export function openTab(tab: TabId) {
 export const closeTab = () => app.set({ tab: null });
 
 export const toggleSound = () => session.audio?.toggle();
+export const playFiles = (files: File[]) => session.audio?.playFiles(files);
+export const skipFile = (by: number) => session.audio?.skipFile(by);
 export function pickTrack(track: TrackId | 'auto') {
+  session.audio?.useRecords();
   changeSettings({ track });
   if (!app.get().playing) toggleSound();
 }

@@ -5,10 +5,10 @@
 import { deckPoint, onDeck, shoreDist } from '@/domain/pond';
 import { ground, mound } from '@/domain/terrain';
 import { type Geometry, type LeafData, STRIDE, staticMesh, vert } from '@/engine/mesh';
-import { addLeaf, shuffleByTwig } from '@/scenes/builders';
+import { addLeaf, shuffleByTwig, tube } from '@/scenes/builders';
 import type { Twigs } from '@/scenes/ground';
 import { createRng } from '@/scenes/random';
-import { TAU, clamp, linearRgb, mix, mix3, normalize, scale3, valueNoise } from '@/shared/math';
+import { TAU, linearRgb, mix, mix3, normalize, scale3, valueNoise } from '@/shared/math';
 import { atD, onScreen, toWorld } from '@/shared/projection';
 
 interface Draft {
@@ -37,59 +37,6 @@ export function buildCanopy(twigs: Twigs): Canopy {
     petalLitter: LeafData[] = [],
     farBoughs: [number[], number][] = [];
 
-  const tube = (
-    M: Geometry,
-    I: number[],
-    P: number[][],
-    r0: number,
-    r1: number,
-    mat: number,
-    seg = 5,
-    sd = 9,
-    fl = 0,
-  ) => {
-    const n = P.length - 1,
-      s = M.n,
-      A = n * seg,
-      at = (t: number) => {
-        const q = clamp(t, 0, 0.9999) * n,
-          i = q | 0,
-          f = q - i,
-          g = (k: number) => P[clamp(k, 0, n)];
-        return [0, 1, 2].map((j) => {
-          const a = g(i - 1)[j],
-            b = g(i)[j],
-            c = g(i + 1)[j],
-            d = g(i + 2)[j];
-          return (
-            0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f)
-          );
-        });
-      };
-    for (let i = 0; i <= A; i++) {
-      const t = i / A,
-        p = at(t),
-        a = at(Math.max(0, t - 0.01)),
-        b = at(Math.min(1, t + 0.01)),
-        D = normalize(b.map((v, j) => v - a[j])),
-        X = normalize(Math.abs(D[1]) > 0.9 ? [1, 0, 0] : [-D[2], 0, D[0]]),
-        Y = [D[1] * X[2] - D[2] * X[1], D[2] * X[0] - D[0] * X[2], D[0] * X[1] - D[1] * X[0]],
-        rr = mix(r0, r1, t);
-      for (let k = 0; k <= sd; k++) {
-        const q = (k / sd) * TAU,
-          N = X.map((v, j) => v * Math.cos(q) + Y[j] * Math.sin(q)),
-          R_ = rr * (1 + (r0 > 0.04 ? 0.16 * Math.sin(q * 3 + t * 7) + 0.1 * Math.sin(q * 5 - t * 13) : 0));
-        vert(M, ...p.map((v, j) => v + N[j] * R_), ...N, t, k / sd, mat, fl, 0, 0);
-      }
-    }
-    for (let i = 0; i < A; i++)
-      for (let k = 0; k < sd; k++) {
-        const o = s + i * (sd + 1) + k,
-          p = o + sd + 1;
-        I.push(o, p, o + 1, o + 1, p, p + 1);
-      }
-    return at;
-  };
   const flower = (o: number[], sz: number, c: number[], ao: number, np = 5) => {
     const N = normalize([rk(-0.9, 0.9), rk(-0.3, 1), rk(0.1, 1.1)]),
       A = normalize([N[1], -N[0], 0.001 + rk(-0.2, 0.2)]),

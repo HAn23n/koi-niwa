@@ -37,6 +37,7 @@ export function AnimalsTab() {
         <Switch setting="turtle" title={t.turtle} />
         <Switch setting="cat" title={t.cat} />
         <Switch setting="bird" title={t.bird} />
+        <Switch setting="birdPair" title={t.birdPair} />
       </Group>
       {s.cat && (
         <>

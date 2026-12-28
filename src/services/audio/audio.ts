@@ -8,6 +8,7 @@ import { sky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { on } from '@/domain/events';
 import { clamp } from '@/shared/math';
+import { createLocalPlayer, type LocalSong } from './localPlayer';
 import { makeMusic } from './music';
 
 const LOOKAHEAD = 2.2;
@@ -24,10 +25,18 @@ export interface Audio {
   /** Unlocks audio from a tap, so a bell can ring later. */
   prime(): void;
   bell(): void;
+  /** Plays files from the listener's device instead of the records. */
+  playFiles(files: File[]): void;
+  skipFile(by: number): void;
+  /** Goes back from the listener's files to the records. */
+  useRecords(): void;
   dispose(): void;
 }
 
-export function createAudio(onChange: (playing: boolean) => void): Audio {
+export function createAudio(
+  onChange: (playing: boolean) => void,
+  onSong: (song: LocalSong | null) => void = () => {},
+): Audio {
   let ctx: AudioContext | null = null;
   let music: ReturnType<typeof makeMusic> | null = null;
   let volume: GainNode | null = null;
@@ -36,6 +45,11 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
     disposed = false;
   let ticker = 0,
     sleeper = 0;
+  const local = createLocalPlayer((song) => {
+    onSong(song);
+    // The records fall silent while a file plays, and come back when the files are gone.
+    sync();
+  });
 
   const open = () => {
     if (ctx) return ctx;
@@ -72,7 +86,14 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
     music.rain(world.raining);
     const curve = (v: number) => (v / 0.8) ** 1.6;
     const crickets = sky.phase === 'night' && settings.theme !== 'winter';
-    music.vols(curve(settings.volM), 1.7 * curve(settings.volN), settings.rainAmt, crickets, currentTrack(settings));
+    local.volume(settings.volM);
+    music.vols(
+      local.active ? 0 : curve(settings.volM),
+      1.7 * curve(settings.volN),
+      settings.rainAmt,
+      crickets,
+      currentTrack(settings),
+    );
   };
 
   const unsubscribe = [
@@ -96,7 +117,7 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
     }),
   ];
 
-  return {
+  const api: Audio = {
     get on() {
       return playing;
     },
@@ -116,11 +137,13 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
         volume.gain.setTargetAtTime(0, c.currentTime, 0.25);
         sleepAfter(1500);
       }
+      local.run(playing && !hidden);
       onChange(playing);
     },
     sync,
     setHidden(value) {
       hidden = value;
+      local.run(playing && !hidden);
       if (!ctx || !playing) return;
       if (hidden) void ctx.suspend();
       else resume(tick);
@@ -136,8 +159,17 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
         sleepAfter(11500);
       });
     },
+    playFiles(files) {
+      local.open(files);
+      if (!local.active) return;
+      if (playing) local.run(!hidden);
+      else api.toggle();
+    },
+    skipFile: (by) => local.skip(by),
+    useRecords: () => local.clear(),
     dispose() {
       disposed = true;
+      local.clear();
       playing = false;
       clearInterval(ticker);
       clearTimeout(sleeper);
@@ -146,6 +178,7 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
       ctx = music = volume = null;
     },
   };
+  return api;
 }
 
 /** Three slow temple-bell strokes. */

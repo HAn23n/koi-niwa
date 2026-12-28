@@ -880,6 +880,7 @@ input[type='range']::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
 }
 .app[data-hidden] .dock,
+.app[data-hidden] .lang-button,
 .app[data-hidden] .sound-button {
   opacity: 0;
   visibility: hidden;

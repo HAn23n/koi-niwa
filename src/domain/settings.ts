@@ -19,7 +19,12 @@ export interface Settings {
   wind: number;
   leaves: number;
   lotus: boolean;
+  /** Paper lanterns on the bridge, and how many. */
   lamps: boolean;
+  lampN: number;
+  /** Lanterns drifting on the water at night, and how many. */
+  floatLamps: boolean;
+  floatN: number;
   bloom: number;
   carpet: number;
   moss: number;
@@ -29,6 +34,8 @@ export interface Settings {
   glowShroom: boolean;
   turtle: boolean;
   bird: boolean;
+  /** Two kingfishers that live on the branch in the far corner. */
+  birdPair: boolean;
   cat: boolean;
   coat: 'orange' | 'black' | 'calico' | 'grey' | 'white' | 'siam' | 'tux' | 'spot';
   face: 'sharp' | 'sleepy' | 'round';
@@ -80,6 +87,9 @@ export const DEFAULTS: Settings = {
   leaves: 1,
   lotus: true,
   lamps: true,
+  lampN: 2,
+  floatLamps: true,
+  floatN: 3,
   bloom: 1,
   carpet: 0.6,
   moss: 0.7,
@@ -89,6 +99,7 @@ export const DEFAULTS: Settings = {
   glowShroom: false,
   turtle: true,
   bird: true,
+  birdPair: true,
   cat: true,
   coat: 'orange',
   face: 'sharp',
@@ -120,7 +131,7 @@ export const DEFAULTS: Settings = {
   gSway: 'smooth',
   gFur: 12,
   fps: 'auto',
-  adapt: true,
+  adapt: false,
   stats: false,
 };
 
@@ -147,6 +158,8 @@ const LIMITS: Partial<Record<keyof Settings, readonly [number, number]>> = {
   wind: [0, 2],
   leaves: [0, 2],
   bloom: [0.3, 1],
+  lampN: [1, 4],
+  floatN: [1, 8],
   carpet: [0, 1],
   moss: [0, 1],
   duck: [0, 1],
@@ -185,6 +198,8 @@ export function parseSettings(raw: unknown): Partial<Settings> {
         out[key] = WHOLE.has(key) ? Math.round(value) : value;
     } else if (typeof value === 'boolean') out[key] = value;
   }
+  // Older saves had one switch for both kinds of lamp.
+  if (out.lamps === false && out.floatLamps === undefined) out.floatLamps = false;
   return out;
 }
-const WHOLE = new Set<keyof Settings>(['fishN', 'flies', 'butts', 'fireflies', 'gFur']);
+const WHOLE = new Set<keyof Settings>(['lampN', 'floatN', 'fishN', 'flies', 'butts', 'fireflies', 'gFur']);

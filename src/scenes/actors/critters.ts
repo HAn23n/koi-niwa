@@ -5,6 +5,7 @@ import { butts, flies } from '@/domain/animals/insects';
 import { gl } from '@/engine/gpu';
 import { changed, setIdx, upload } from '@/engine/mesh';
 import { buildFrog } from '@/scenes/actors/frog';
+import { pairShape } from '@/scenes/actors/bird';
 import { buildBugs } from '@/scenes/actors/insects';
 import { critters, pen } from '@/scenes/actors/sculpt';
 
@@ -13,7 +14,15 @@ export function buildCrit() {
   const up = (l: { p: number[] }[]) => l.filter((o) => o.p[1] < 3.1).length;
   pen.need = changed(
     'crit',
-    (frog.st === 'gone') + '|' + up(flies) + '|' + up(butts) + '|' + (birdOn() ? (bird.carry ? 2 : 1) : 0),
+    (frog.st === 'gone') +
+      '|' +
+      up(flies) +
+      '|' +
+      up(butts) +
+      '|' +
+      (birdOn() ? (bird.carry ? 2 : 1) + bird.st : 0) +
+      '|' +
+      pairShape(),
   );
   if (pen.need) pen.idx = [];
   buildFrog();

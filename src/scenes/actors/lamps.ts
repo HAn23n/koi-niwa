@@ -1,7 +1,7 @@
 /** Paper lanterns, the light they throw, fireflies, snowflakes, and the handwriting on wish lanterns. */
 import { fireflies } from '@/domain/animals/insects';
 import { viewport } from '@/domain/camera';
-import { DECK_LAMPS, FLOAT_LAMPS, TORO } from '@/domain/pond';
+import { TORO, deckLamps, floatLamps } from '@/domain/pond';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
@@ -14,7 +14,8 @@ import { lampUniforms, bindProgram } from '@/engine/uniforms';
 import { clamp, hash } from '@/shared/math';
 import { FOCAL, IMG_W, toWorld } from '@/shared/projection';
 
-export const lampMesh = mesh(1000);
+/** Room for every lamp and wish at once: 18 lanterns of 56 vertices. */
+export const lampMesh = mesh(1100);
 let lIdx: number[] = [],
   lNeed = true;
 
@@ -194,37 +195,41 @@ function lantern(x: number, y: number, z: number, w: number, h: number, yaw: num
 
 export function buildLamps() {
   lampMesh.n = 0;
-  lNeed = changed('lamp', settings.lamps + '|' + (light.lampK > 0.2567) + '|' + wishes.length);
+  lNeed = changed('lamp', [deckLamps().length, floatLamps().length, light.lampK > 0.2567, wishes.length].join('|'));
   if (lNeed) lIdx = [];
   lampUniforms.fill(0);
   sprites.n = 0;
   const glow = (x: number, y: number, z: number, sz: number, r: number, g: number, b: number, k: number) => {
     sprites.d.set([x, y, z, sz, r, g, b, k], sprites.n++ * 8);
   };
-  if (settings.lamps) {
-    let i = 0;
-    const one = (x: number, y: number, z: number, w: number, h: number, yaw: number) => {
-      lantern(x, y, z, w, h, yaw);
-      const fl = 0.9 + 0.07 * Math.sin(world.time * 7.3 + i * 3) + 0.05 * Math.sin(world.time * 13.1 + i);
-      lampUniforms.set([x, y + h * 0.5, z, 1.5 * fl], i * 4);
-      if (light.lampK > 0.02)
-        glow(x, y + h * 0.5, z, w * 7.5, 1 * light.lampK * fl, 0.5 * light.lampK * fl, 0.16 * light.lampK * fl, 1);
-      i++;
-    };
-    DECK_LAMPS.forEach((q, j) => one(q[0], q[1] + 0.002, q[2], 0.125, 0.17, 0.25 + j * 0.4));
-    const g = clamp((light.lampK - 0.25) * 3, 0, 1);
-    if (light.lampK > 0.2567)
-      FLOAT_LAMPS.forEach(([x, z], j) =>
-        one(
-          x + Math.sin(world.time * 0.11 + j * 2) * 0.1,
-          0.006 + 0.003 * Math.sin(world.time * 1.3 + j) - 0.16 * (1 - g),
-          z + Math.cos(world.time * 0.09 + j) * 0.07,
-          0.115,
-          0.125,
-          j * 1.1 + world.time * 0.04,
-        ),
-      );
-  }
+  let i = 0;
+  const one = (x: number, y: number, z: number, w: number, h: number, yaw: number) => {
+    lantern(x, y, z, w, h, yaw);
+    const fl = 0.9 + 0.07 * Math.sin(world.time * 7.3 + i * 3) + 0.05 * Math.sin(world.time * 13.1 + i);
+    // The shaders have room for five of these lights; lamps beyond that glow without lighting the garden.
+    if (i < 5) lampUniforms.set([x, y + h * 0.5, z, 1.5 * fl], i * 4);
+    if (light.lampK > 0.02)
+      glow(x, y + h * 0.5, z, w * 7.5, 1 * light.lampK * fl, 0.5 * light.lampK * fl, 0.16 * light.lampK * fl, 1);
+    i++;
+  };
+  const deck = (q: number[], j: number) => one(q[0], q[1] + 0.002, q[2], 0.125, 0.17, 0.25 + j * 0.4);
+  const g = clamp((light.lampK - 0.25) * 3, 0, 1);
+  const float = ([x, z]: number[], j: number) =>
+    one(
+      x + Math.sin(world.time * 0.11 + j * 2) * 0.1,
+      0.006 + 0.003 * Math.sin(world.time * 1.3 + j) - 0.16 * (1 - g),
+      z + Math.cos(world.time * 0.09 + j) * 0.07,
+      0.115,
+      0.125,
+      j * 1.1 + world.time * 0.04,
+    );
+  // Those the pond has always had come first, so they are the ones that cast light.
+  const onDeck = deckLamps(),
+    afloat = light.lampK > 0.2567 ? floatLamps() : [];
+  onDeck.slice(0, 2).forEach(deck);
+  afloat.slice(0, 3).forEach(float);
+  onDeck.slice(2).forEach((q, j) => deck(q, j + 2));
+  afloat.slice(3).forEach((q, j) => float(q, j + 3));
   wishes.forEach((w, j) => {
     const k = w.k,
       sc = 0.75 + 0.25 * k,

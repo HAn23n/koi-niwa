@@ -12,6 +12,7 @@ import { bindProgram } from '@/engine/uniforms';
 import { fallingBatch, petalFallBatch } from '@/scenes/actors/fallingLeaves';
 import { ink, lampMesh } from '@/scenes/actors/lamps';
 import { shishiMesh } from '@/scenes/actors/shishi';
+import { corner } from '@/scenes/corner';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
 import { currentSeason } from '@/scenes/seasons';
@@ -21,7 +22,7 @@ export type Pass = 0 | 1 | 2;
 
 function solidMeshes(): Mesh[] {
   const d = decor(),
-    meshes = [gardenBase().mesh, ...currentSeason().meshes()];
+    meshes = [gardenBase().mesh, corner().wood, ...currentSeason().meshes()];
   if (settings.turtle) meshes.push(d.rock);
   if (settings.toro) meshes.push(d.toro);
   if (settings.glowShroom) meshes.push(d.mushrooms);
@@ -39,6 +40,7 @@ function leafParts(pass: Pass): { batch: LeafBatch; share: number; grow: number 
   const parts = [
     { batch: g.shrubs, share, grow },
     { batch: g.grass, share: 1, grow: 1 },
+    { batch: corner().leaves, share, grow },
   ];
   if (!(settings.toro || settings.shishi)) parts.push({ batch: g.decorShrubs, share: 1, grow: 1 });
   if (kit.canopy) parts.push({ batch: kit.canopy, share: bloom * settings.bloom, grow: fillGaps(bloom) });

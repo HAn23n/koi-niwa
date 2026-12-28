@@ -294,3 +294,9 @@ test('the breathing exercise clears the screen and can be ended', async ({ page 
   await page.getByRole('button', { name: 'End' }).click();
   await expect(page.locator('.dock')).toBeVisible();
 });
+
+test('hiding the interface leaves no button behind but the eye', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await page.keyboard.press('h');
+  for (const button of await page.locator('.corner button:not(.eye)').all()) await expect(button).toBeHidden();
+});

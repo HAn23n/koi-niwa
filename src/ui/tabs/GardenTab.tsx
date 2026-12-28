@@ -5,7 +5,7 @@ import { useApp } from '../useApp';
 
 export function GardenTab() {
   const { garden: t } = useMessages(),
-    theme = useApp((s) => s.settings.theme);
+    { theme, lamps, floatLamps } = useApp((s) => s.settings);
   return (
     <>
       <Tiles
@@ -43,8 +43,15 @@ export function GardenTab() {
         <Switch setting="shishi" title={t.bamboo} />
         <Switch setting="toro" title={t.toro} />
         <Switch setting="glowShroom" title={t.mushrooms} />
+      </Group>
+      <Group>
         <Switch setting="lamps" title={t.lamps} />
       </Group>
+      {lamps && <Range setting="lampN" title={t.lampCount} min={1} max={4} step={1} format={String} />}
+      <Group>
+        <Switch setting="floatLamps" title={t.floatLamps} />
+      </Group>
+      {floatLamps && <Range setting="floatN" title={t.floatCount} min={1} max={8} step={1} format={String} />}
       <Note>{t.lampsNote}</Note>
     </>
   );

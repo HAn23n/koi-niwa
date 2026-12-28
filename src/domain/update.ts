@@ -1,5 +1,6 @@
 /** One step of the whole simulation. */
 import { stepBird } from '@/domain/animals/bird';
+import { stepBirdPair } from '@/domain/animals/birdPair';
 import { stepCat } from '@/domain/animals/cat';
 import { stepFrog } from '@/domain/animals/frog';
 import { stepBugs } from '@/domain/animals/insects';
@@ -31,6 +32,7 @@ export function update(dt: number) {
   stepTurtle(dt);
   stepCat(dt);
   stepBird(dt);
+  stepBirdPair(dt);
   stepBook(dt);
   stepShi(dt);
   stepFrog(dt);

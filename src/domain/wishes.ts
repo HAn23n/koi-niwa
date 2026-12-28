@@ -1,7 +1,6 @@
 /** Paper lanterns that carry a short wish across the pond. They are never saved or sent anywhere. */
 import { found } from '@/domain/book';
-import { FLOAT_LAMPS, swimDist } from '@/domain/pond';
-import { settings } from '@/domain/settings';
+import { floatLamps, swimDist } from '@/domain/pond';
 import { ripple, world } from '@/domain/world';
 import { emit } from '@/domain/events';
 import { clamp, rand } from '@/shared/math';
@@ -42,7 +41,7 @@ export function sendWish(t: string, ci: number) {
       d = Math.min(
         9,
         ...wishes.map((w) => Math.hypot(w.x - q, w.z + 2.12)),
-        ...FLOAT_LAMPS.map((f) => Math.hypot(f[0] - q, f[1] + 2.12)),
+        ...floatLamps().map((f) => Math.hypot(f[0] - q, f[1] + 2.12)),
       );
     if (d > bs) {
       bs = d;
@@ -81,7 +80,7 @@ export function stepWish(dt: number) {
       w.vx += gx * dt * 0.35;
       vz += ((gz * 0.12 * (0.34 - d)) / 0.34) * 2;
     }
-    for (const o of [...wishes, ...(settings.lamps ? FLOAT_LAMPS.map((f) => ({ x: f[0], z: f[1] })) : [])])
+    for (const o of [...wishes, ...floatLamps().map((f) => ({ x: f[0], z: f[1] }))])
       if (o !== w) {
         const a = w.x - o.x,
           b = w.z - o.z,

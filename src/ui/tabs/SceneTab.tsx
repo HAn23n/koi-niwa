@@ -11,8 +11,8 @@ const PRESETS: Record<keyof Messages['scene']['preset'], Partial<Settings>> = {
   sunnyNoon: { time: 'day', weather: 'clear', theme: 'garden' },
   sakuraDusk: { time: 'dusk', weather: 'clear', theme: 'sakura' },
   redDusk: { time: 'dusk', weather: 'clear', theme: 'autumn' },
-  snowNight: { time: 'night', weather: 'clear', theme: 'winter', lamps: true },
-  fireflyNight: { time: 'night', weather: 'clear', theme: 'garden', lamps: true, fireflies: 40 },
+  snowNight: { time: 'night', weather: 'clear', theme: 'winter', lamps: true, floatLamps: true },
+  fireflyNight: { time: 'night', weather: 'clear', theme: 'garden', lamps: true, floatLamps: true, fireflies: 40 },
   drizzle: { time: 'day', weather: 'rain', theme: 'garden', rainAmt: 0.6 },
 };
 

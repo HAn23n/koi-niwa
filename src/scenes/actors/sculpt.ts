@@ -190,7 +190,7 @@ export function sheet(nu: number, nv: number, at: (u: number, v: number) => Vec,
   });
 }
 
-export const critters = mesh(14000);
+export const critters = mesh(30000);
 
 export function surface(nu: number, nv: number, fn: (u: number, v: number) => void) {
   const b = critters,

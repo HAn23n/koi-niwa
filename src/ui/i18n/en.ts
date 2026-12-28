@@ -85,8 +85,12 @@ export const en: Messages = {
     bamboo: 'Bamboo water spout',
     toro: 'Stone lantern',
     mushrooms: 'Glowing mushrooms',
-    lamps: 'Paper lamps',
-    lampsNote: 'Lamps light up by themselves at dusk and at night. Mushrooms glow only at night.',
+    lamps: 'Paper lamps on the bridge',
+    lampCount: 'Number of paper lamps',
+    floatLamps: 'Floating lanterns',
+    floatCount: 'Number of floating lanterns',
+    lampsNote:
+      'Lamps light up by themselves at dusk and at night, and floating lanterns appear only then. Mushrooms glow only at night.',
   },
 
   fish: {
@@ -127,6 +131,7 @@ export const en: Messages = {
     turtle: 'Basking turtle',
     cat: 'Cat on the bridge',
     bird: 'Kingfisher',
+    birdPair: 'Kingfisher pair on the branch',
     coat: 'Coat',
     coats: {
       orange: 'Orange',
@@ -156,6 +161,10 @@ export const en: Messages = {
     stop: 'Stop',
     shelf: 'Choose a record',
     bySeason: 'By season',
+    ownMusic: 'Play music from your device',
+    ownMusicNote:
+      'Choose one file or several. They stay on your device, are never uploaded, and need choosing again next visit.',
+    fileOf: (n, all) => `Your file ${n} of ${all}`,
     tracks: {
       garden: ['Morning Garden', 'Koto and flute'],
       sakura: ['Sakura in Bloom', 'Koto in a Japanese scale'],

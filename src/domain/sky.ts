@@ -94,7 +94,7 @@ function stepEnv(dt: number) {
   for (const n of ['sun', 'amb', 'sky', 'mist'] as const)
     for (let i = 0; i < 3; i++) light[n][i] += (g[n][i] * (sq ? sq[n][i] : 1) - light[n][i]) * k;
   light.night += (g.night - light.night) * k;
-  light.lampK += ((settings.lamps ? Math.max(g.lamp, world.wet * 0.25) : 0) - light.lampK) * k;
+  light.lampK += ((settings.lamps || settings.floatLamps ? Math.max(g.lamp, world.wet * 0.25) : 0) - light.lampK) * k;
 }
 
 export function stepSky(dt: number) {

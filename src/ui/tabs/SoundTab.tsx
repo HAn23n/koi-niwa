@@ -1,7 +1,7 @@
-import type { CSSProperties } from 'react';
-import { pickTrack, toggleSound } from '@/app/actions';
+import { type CSSProperties, useRef } from 'react';
+import { pickTrack, playFiles, skipFile, toggleSound } from '@/app/actions';
 import { currentTrack, TRACKS } from '@/domain/tracks';
-import { Group, Note, Range } from '../components/controls';
+import { Chip, Group, Note, Range } from '../components/controls';
 import { Icon } from '../components/Icon';
 import { useMessages } from '../i18n';
 import { useApp } from '../useApp';
@@ -13,11 +13,14 @@ const labelColor = (color: string) => ({ '--lc': color }) as CSSProperties;
 export function SoundTab() {
   const { sound: t } = useMessages(),
     playing = useApp((s) => s.playing),
+    song = useApp((s) => s.localSong),
+    picker = useRef<HTMLInputElement>(null),
     settings = useApp((s) => s.settings);
   const id = currentTrack(settings),
     index = TRACKS.findIndex((track) => track.id === id),
     [title, about] = t.tracks[id];
-  const step = (by: number) => pickTrack(TRACKS[(index + by + TRACKS.length) % TRACKS.length].id);
+  const step = (by: number) =>
+    song ? skipFile(by) : pickTrack(TRACKS[(index + by + TRACKS.length) % TRACKS.length].id);
   return (
     <>
       <Group>
@@ -33,8 +36,8 @@ export function SoundTab() {
         </div>
         <div className="nowrow">
           <div className="now" aria-live="polite">
-            <b>{title}</b>
-            <span>{about}</span>
+            <b>{song ? song.name : title}</b>
+            <span>{song ? t.fileOf(song.index + 1, song.count) : about}</span>
           </div>
           <div className="ctl">
             <button type="button" aria-label={t.previous} onClick={() => step(-1)}>
@@ -54,7 +57,7 @@ export function SoundTab() {
               key={record.id}
               type="button"
               className="rec"
-              aria-pressed={settings.track === record.id}
+              aria-pressed={!song && settings.track === record.id}
               onClick={() => pickTrack(record.id)}
             >
               <i style={labelColor(record.color)} />
@@ -62,6 +65,21 @@ export function SoundTab() {
             </button>
           ))}
         </div>
+      </Group>
+      <Group>
+        <Chip onClick={() => picker.current?.click()}>{t.ownMusic}</Chip>
+        <input
+          ref={picker}
+          type="file"
+          accept="audio/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            playFiles([...(e.target.files ?? [])]);
+            e.target.value = '';
+          }}
+        />
+        <Note>{t.ownMusicNote}</Note>
       </Group>
       <Range setting="volM" title={t.music} min={0} max={1} step={0.05} />
       <Range setting="volN" title={t.nature} min={0} max={1} step={0.05} />

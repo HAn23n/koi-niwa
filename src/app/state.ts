@@ -6,6 +6,7 @@ import { type Book, book } from '@/domain/book';
 import type { BreathPhase } from '@/domain/breath';
 import { type Pet, pets } from '@/domain/pets';
 import { type Settings, settings } from '@/domain/settings';
+import type { LocalSong } from '@/services/audio/localPlayer';
 import { createStore } from './createStore';
 
 export type Status =
@@ -50,6 +51,8 @@ export interface AppState {
   tab: TabId | null;
   hidden: boolean;
   playing: boolean;
+  /** The file from the device that is playing instead of a record. */
+  localSong: LocalSong | null;
   /** Evening or night, when lanterns glow. */
   dark: boolean;
   live: LiveWeather;
@@ -70,6 +73,7 @@ export const app = createStore<AppState>({
   tab: null,
   hidden: false,
   playing: false,
+  localSong: null,
   dark: false,
   live: { state: 'loading' },
   breath: null,
