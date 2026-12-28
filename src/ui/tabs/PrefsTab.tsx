@@ -1,0 +1,96 @@
+import { useRef, useState } from 'react';
+import { downloadSave, resetSettings, uploadSave } from '@/app/actions';
+import { canSave } from '@/services/storage';
+import { WALLPAPERS, type WallpaperId } from '@/services/wallpaper';
+import { Chip, Group, Label, Note, Range, Tiles } from '../components/controls';
+import { useMessages } from '../i18n';
+
+export function PrefsTab({ onWallpaper }: { onWallpaper(id: WallpaperId): void }) {
+  const { prefs: t } = useMessages();
+  return (
+    <>
+      <Tiles
+        setting="lang"
+        title={t.language}
+        options={[
+          { value: 'th', label: 'ไทย' },
+          { value: 'en', label: 'English' },
+        ]}
+      />
+      <Group>
+        <Label title={t.wallpaper} />
+        <div className="tiles two">
+          {(Object.keys(WALLPAPERS) as WallpaperId[]).map((id) => (
+            <button key={id} type="button" className="tile" onClick={() => onWallpaper(id)}>
+              <span>{t.sizes[id]}</span>
+              <small>{WALLPAPERS[id].join(' × ')}</small>
+            </button>
+          ))}
+        </div>
+      </Group>
+      <Range setting="bright" title={t.brightness} min={0.6} max={1.6} step={0.05} />
+      <Tiles
+        setting="quality"
+        title={t.quality}
+        options={(['auto', 'eco', 'sharp'] as const).map((value) => ({ value, label: t.qualities[value] }))}
+      />
+      <Note>{t.qualityNote}</Note>
+      <DataGroup />
+      <Group>
+        <Chip onClick={resetSettings}>{t.reset}</Chip>
+        <Note>{t.resetNote}</Note>
+      </Group>
+    </>
+  );
+}
+
+function DataGroup() {
+  const { prefs: t } = useMessages(),
+    picker = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null),
+    [message, setMessage] = useState(''),
+    [storable] = useState(canSave);
+  const load = async () => {
+    if (!file) return;
+    setFile(null);
+    try {
+      await uploadSave(file);
+      setMessage(t.importDone);
+    } catch {
+      setMessage(t.importFailed);
+    }
+  };
+  return (
+    <Group>
+      <Label title={t.data} />
+      {!storable && <p className="note warn">{t.cannotSave}</p>}
+      <div className="chips">
+        <Chip onClick={downloadSave}>{t.export}</Chip>
+        <Chip onClick={() => picker.current?.click()}>{t.import}</Chip>
+      </div>
+      <input
+        ref={picker}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          setMessage('');
+          setFile(e.target.files?.[0] ?? null);
+          e.target.value = '';
+        }}
+      />
+      {file && (
+        <div className="ask" role="alert">
+          <p>{t.importAsk}</p>
+          <div className="chips">
+            <Chip onClick={load}>{t.importYes}</Chip>
+            <Chip onClick={() => setFile(null)}>{t.importNo}</Chip>
+          </div>
+        </div>
+      )}
+      <p className="note" role="status">
+        {message || t.dataNote}
+      </p>
+    </Group>
+  );
+}

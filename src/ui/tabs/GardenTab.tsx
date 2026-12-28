@@ -1,0 +1,51 @@
+import { clearWater } from '@/app/actions';
+import { Chip, Group, Note, Range, Switch, Tiles } from '../components/controls';
+import { useMessages } from '../i18n';
+import { useApp } from '../useApp';
+
+export function GardenTab() {
+  const { garden: t } = useMessages(),
+    theme = useApp((s) => s.settings.theme);
+  return (
+    <>
+      <Tiles
+        setting="theme"
+        title={t.season}
+        columns={2}
+        options={[
+          { value: 'garden', label: t.seasons.garden, icon: 'leaf' },
+          { value: 'sakura', label: t.seasons.sakura, icon: 'blossom' },
+          { value: 'autumn', label: t.seasons.autumn, icon: 'maple' },
+          { value: 'winter', label: t.seasons.winter, icon: 'snow' },
+        ]}
+      />
+      <Range setting="leaves" title={t.falling[theme]} min={0} max={2} step={0.1} />
+      {theme !== 'garden' && <Range setting="bloom" title={t.bloom[theme]} min={0.3} max={1} step={0.05} />}
+      {(theme === 'sakura' || theme === 'autumn') && (
+        <>
+          <Range setting="carpet" title={t.carpet[theme]} min={0} max={1} step={0.05} />
+          <Group>
+            <Chip onClick={clearWater}>{t.clear}</Chip>
+            <Note>{t.clearNote}</Note>
+          </Group>
+        </>
+      )}
+      {theme !== 'garden' && (
+        <Group>
+          {theme !== 'winter' && <Switch setting="gusts" title={t.gusts} />}
+          <Switch setting="wagasa" title={t.umbrella} />
+        </Group>
+      )}
+      <Range setting="moss" title={t.moss} min={0} max={1} step={0.05} />
+      <Range setting="duck" title={t.duckweed} min={0} max={1} step={0.05} />
+      <Group>
+        <Switch setting="lotus" title={t.lotus} />
+        <Switch setting="shishi" title={t.bamboo} />
+        <Switch setting="toro" title={t.toro} />
+        <Switch setting="glowShroom" title={t.mushrooms} />
+        <Switch setting="lamps" title={t.lamps} />
+      </Group>
+      <Note>{t.lampsNote}</Note>
+    </>
+  );
+}
