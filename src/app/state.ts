@@ -43,6 +43,8 @@ export interface Stats {
 
 export interface AppState {
   status: Status;
+  /** How far the first load has come, 0..1. */
+  loaded: number;
   settings: Settings;
   pets: Pet[];
   book: Book;
@@ -66,6 +68,7 @@ export interface AppState {
 
 export const app = createStore<AppState>({
   status: 'loading',
+  loaded: 0,
   settings: { ...settings },
   pets: pets.map((p) => ({ ...p })),
   book: { ...book },

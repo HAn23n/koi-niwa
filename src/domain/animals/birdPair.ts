@@ -2,7 +2,8 @@
  * Two kingfishers that keep company. They move between their branch and the bridge, leave for a while and come back,
  * and now and then lean their necks together and chatter. At night and in the rain they stay on the branch.
  */
-import { PAIR_PERCH, deckPoint } from '@/domain/pond';
+import { viewport } from '@/domain/camera';
+import { PAIR_PERCH, TORO, deckPoint } from '@/domain/pond';
 import { settings } from '@/domain/settings';
 import { light } from '@/domain/sky';
 import { world } from '@/domain/world';
@@ -12,11 +13,14 @@ import { clamp, rand } from '@/shared/math';
 export type PairSpot = 'branch' | 'bridge' | 'away';
 
 /** Where their feet rest. 'away' is beyond the edge of the picture. */
-export const PAIR_SPOTS: Record<PairSpot, number[]> = {
+const SPOTS: Record<PairSpot, number[]> = {
   branch: PAIR_PERCH,
   bridge: deckPoint(0.13, 0.86),
   away: [4.3, 1.7, -4.6],
 };
+/** An upright phone shows only the middle of the garden: there they make their home on the stone lantern. */
+const narrow = () => viewport.rect[2] < 0.6;
+export const pairSpot = (spot: PairSpot) => (spot === 'branch' && narrow() ? [TORO[0], 0.4, TORO[1]] : SPOTS[spot]);
 
 /** Seconds a flight takes, and how far behind the second bird sets off, as a share of it. */
 const FLIGHT = 1.9;
@@ -47,8 +51,10 @@ export function resetBirdPair() {
 }
 
 const resting = () => world.raining || light.night > 0.4;
+/** In the cold they mostly stay out of sight, and only call in now and then. */
+const cold = () => settings.theme === 'winter';
 const chirp = () => {
-  if (!resting()) emit('chirp', PAIR_SPOTS[birdPair.at][0]);
+  if (!resting()) emit('chirp', pairSpot(birdPair.at)[0]);
 };
 
 function takeOff(to: PairSpot) {
@@ -64,7 +70,14 @@ export function stepBirdPair(dt: number) {
     if (p.k < 1 + PAIR_LAG) return;
     p.st = p.at === 'away' ? 'gone' : 'sit';
     // The branch is home; the bridge is only a short call.
-    p.stay = p.at === 'away' ? rand(8, 20) : p.at === 'bridge' ? rand(5, 10) : rand(25, 45);
+    p.stay =
+      p.at === 'away'
+        ? cold()
+          ? rand(60, 150)
+          : rand(8, 20)
+        : p.at === 'bridge' || cold()
+          ? rand(5, 10)
+          : rand(25, 45);
     p.t = rand(2, 6);
     return;
   }
@@ -77,8 +90,9 @@ export function stepBirdPair(dt: number) {
   if (resting()) {
     if (p.at !== 'branch') takeOff('branch');
   } else if (p.stay < 0) {
-    const others = (['branch', 'bridge', 'away'] as const).filter((s) => s !== p.at);
-    takeOff(others[Math.random() < 0.5 ? 0 : 1]);
+    // The bridge is out of sight on a narrow screen.
+    const others = (['branch', 'bridge', 'away'] as const).filter((s) => s !== p.at && !(s === 'bridge' && narrow()));
+    takeOff(cold() && p.at !== 'away' ? 'away' : others[(Math.random() * others.length) | 0]);
     return;
   }
   p.t -= dt;

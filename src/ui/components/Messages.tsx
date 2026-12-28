@@ -6,7 +6,8 @@ import { useApp } from '../useApp';
 
 export function StatusScreen() {
   const { status: t } = useMessages(),
-    status = useApp((s) => s.status);
+    status = useApp((s) => s.status),
+    percent = useApp((s) => Math.round(s.loaded * 100));
   if (status === 'ready') return null;
   if (status === 'loading' || status === 'recovering') {
     return (
@@ -17,6 +18,21 @@ export function StatusScreen() {
           <i />
         </div>
         <p>{t[status]}</p>
+        {status === 'loading' && (
+          <>
+            <div
+              className="progress"
+              role="progressbar"
+              aria-label={t[status]}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+            >
+              <i style={{ transform: `scaleX(${percent / 100})` }} />
+            </div>
+            <p className="slow">{t.loadingNote}</p>
+          </>
+        )}
       </div>
     );
   }

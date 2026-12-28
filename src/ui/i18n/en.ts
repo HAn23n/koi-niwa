@@ -288,6 +288,7 @@ export const en: Messages = {
 
   status: {
     loading: 'Raking the garden…',
+    loadingNote: 'The first visit can take half a minute. Later ones are quick.',
     recovering: 'The graphics card paused. Rebuilding the garden…',
     reload: 'Reload',
     lost: [

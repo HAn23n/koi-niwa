@@ -67,15 +67,21 @@ export function startPond(
     quality.scale = 1;
     pickGraphics(devicePixelRatio);
     resetSky();
-    for (const step of [gardenBase, decor, corner, currentSeason, catShapes, turtleShapes, birdShapes]) {
+    // Growing the garden is the first third of the bar, compiling the shaders most of the rest.
+    const steps = [gardenBase, decor, corner, currentSeason, catShapes, turtleShapes, birdShapes];
+    for (const [i, step] of steps.entries()) {
+      app.set({ loaded: (i / steps.length) * 0.35 });
       await breathe();
       if (signal.aborted) return;
       step();
     }
-    const created = await createResources(signal);
+    const created = await createResources(signal, (done) => app.set({ loaded: 0.35 + done * 0.6 }));
     if (signal.aborted) return;
     if (!created) throw new Error('The graphics context was lost while starting');
 
+    app.set({ loaded: 0.95 });
+    await breathe();
+    if (signal.aborted) return;
     resize();
     resetApplied();
     applySettings();

@@ -51,13 +51,16 @@ export function release(resource: Resource) {
  * the driver where it can, and the page stays responsive while they do. Answers false if it was interrupted by
  * `signal` or by losing the context.
  */
-export async function createResources(signal?: AbortSignal): Promise<boolean> {
+export async function createResources(signal?: AbortSignal, progress?: (done: number) => void): Promise<boolean> {
   enableExtensions();
   for (const r of resources) r.create();
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   if (parallel) {
-    const pending = () => programs.some((p) => !gl.getProgramParameter(p.p, parallel.COMPLETION_STATUS_KHR));
-    while (!signal?.aborted && !gl.isContextLost() && pending()) await new Promise((done) => setTimeout(done, 16));
+    const compiled = () => programs.filter((p) => gl.getProgramParameter(p.p, parallel.COMPLETION_STATUS_KHR)).length;
+    for (let n = compiled(); !signal?.aborted && !gl.isContextLost() && n < programs.length; n = compiled()) {
+      progress?.(n / programs.length);
+      await new Promise((done) => setTimeout(done, 16));
+    }
   }
   if (!signal?.aborted && !gl.isContextLost()) {
     for (const r of resources) r.finish?.();

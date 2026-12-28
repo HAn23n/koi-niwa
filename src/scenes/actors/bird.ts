@@ -1,6 +1,6 @@
 /** A common kingfisher: big head, dagger bill, short tail. Modelled in units of about half its body length. */
 import { bird, birdOn } from '@/domain/animals/bird';
-import { PAIR_LAG, PAIR_SPOTS, type PairSpot, birdPair } from '@/domain/animals/birdPair';
+import { PAIR_LAG, type PairSpot, birdPair, pairSpot } from '@/domain/animals/birdPair';
 import { frameOf, offset } from '@/domain/animals/frame';
 import { settings } from '@/domain/settings';
 import { world } from '@/domain/world';
@@ -208,13 +208,13 @@ function buildPair() {
     // Rubbing necks, out of step with each other.
     rub = close ? lean * Math.sin(world.time * 5) : 0,
     // The one nearer to where they are going leads, and so takes the farther place when they land.
-    lead = PAIR_SPOTS[at][0] > PAIR_SPOTS[from][0] ? 1 : -1;
+    lead = pairSpot(at)[0] > pairSpot(from)[0] ? 1 : -1;
   for (const [i, dir] of [
     [0, -1],
     [1, 1],
   ]) {
     const place = (spot: PairSpot) => {
-      const q = PAIR_SPOTS[spot];
+      const q = pairSpot(spot);
       return [q[0] + dir * APART, q[1] + rest, q[2]];
     };
     // `dir` is -1 for the one on the left. Each is turned a little away from the other, so no bill crosses over.
@@ -263,6 +263,6 @@ export const pairShape = () =>
     : birdPair.st === 'sit'
       ? 'sit'
       : [0, PAIR_LAG].map((lag) => (birdPair.k - lag > 0 && birdPair.k - lag < 1 ? 'fly' : 'sit')).join() +
-        (PAIR_SPOTS[birdPair.at][0] > PAIR_SPOTS[birdPair.from][0]);
+        (pairSpot(birdPair.at)[0] > pairSpot(birdPair.from)[0]);
 
 const side = (v: Vec, d: number) => v.map((q) => q * d);

@@ -1115,6 +1115,24 @@ input[type='range']::-moz-range-thumb {
   width: auto;
   padding: 0 28px;
 }
+.progress {
+  width: 220px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--sel);
+  transform-origin: left;
+  transition: transform 0.3s;
+}
+/* Only worth saying when the wait is already long. */
+.status .slow {
+  animation: appear 0.6s 5s backwards;
+}
 .ripples {
   position: relative;
   width: 96px;
