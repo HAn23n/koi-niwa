@@ -100,12 +100,13 @@ describe('the remote control', () => {
     expect(await problem(spotify.pause())).toBe('expired');
     expect(spotify.isConnected()).toBe(false);
   });
-  it('does not come back when a renewal ends after disconnecting', async () => {
+  it('still pauses, but stays signed out, when a renewal ends after disconnecting', async () => {
     keys(0);
     answers['POST /api/token'] = { status: 200, body: { access_token: 'new', expires_in: 3600 } };
     const late = problem(spotify.pause());
     spotify.disconnect();
-    expect(await late).toBe('expired');
+    expect(await late).toBeNull();
+    expect(asked.at(-1)).toMatchObject({ what: 'PUT /pause', key: 'Bearer new' });
     expect(spotify.isConnected()).toBe(false);
   });
   it('wakes a Spotify that is open but idle', async () => {

@@ -161,9 +161,8 @@ async function exchange(body: Record<string, string>) {
     refresh: refresh_token ?? body.refresh_token,
     until: Date.now() + (expires_in - 60) * 1000,
   };
-  // Disconnected while the answer was on its way: it must not sign the listener in again.
-  if (body.grant_type === 'refresh_token' && !read<Keys>(KEYS)) throw new SpotifyError('expired');
-  write(KEYS, keys);
+  // Disconnected while the answer was on its way: the last pause may still use the key, but it is not kept.
+  if (body.grant_type !== 'refresh_token' || read<Keys>(KEYS)) write(KEYS, keys);
   return keys;
 }
 
