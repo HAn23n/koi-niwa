@@ -1,20 +1,29 @@
 /** Everything the interface can ask for. Components call these and read the store; they touch nothing else. */
 import { birdCall } from '@/domain/animals/bird';
 import { breath, breathStart, breathStop } from '@/domain/breath';
-import { cam } from '@/domain/camera';
+import { cam, viewport } from '@/domain/camera';
 import { refreshPet } from '@/domain/fish';
 import { raftClear } from '@/domain/leaves';
 import { type Pet, pets } from '@/domain/pets';
 import { DEFAULTS, type Settings, settings } from '@/domain/settings';
+import { asCustom } from '@/domain/quality';
 import type { TrackId } from '@/domain/tracks';
 import { sendWish } from '@/domain/wishes';
+import { gl } from '@/engine/gpu';
 import { deliver } from '@/services/download';
 import { exportSave, importSave, saveSoon } from '@/services/storage';
 import { applySettings } from './applySettings';
 import { session } from './session';
 import { app, publishAll, type TabId } from './state';
 
+/** Fine-tuning starts from what is on screen, unless the player has tuned before. */
+const TUNED = ['gScale', 'gMsaa', 'gLeaves', 'gSoft', 'gSway', 'gFur'] as const;
+const untuned = () => TUNED.every((key) => settings[key] === DEFAULTS[key]);
+
 export function changeSettings(patch: Partial<Settings>) {
+  if (patch.quality === 'custom' && settings.quality !== 'custom' && untuned())
+    patch = { ...asCustom(gl.drawingBufferWidth / viewport.w, devicePixelRatio), ...patch };
+  if (patch.stats === false) app.set({ stats: null });
   // Choosing the weather by hand takes over from the live report.
   if (
     settings.live &&

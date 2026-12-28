@@ -52,7 +52,20 @@ export interface Settings {
   volN: number;
   sound: boolean;
   bright: number;
-  quality: 'auto' | 'eco' | 'sharp';
+  quality: 'auto' | 'eco' | 'sharp' | 'custom';
+  /** Used when quality is 'custom'. */
+  gScale: number;
+  gMsaa: '0' | '2' | '4' | '8';
+  gLeaves: number;
+  gSoft: boolean;
+  gSway: 'full' | 'smooth' | 'saver';
+  gFur: number;
+  /** Frame limit: about 60, 30, or as fast as the screen. */
+  fps: 'auto' | '30' | 'max';
+  /** Lower the resolution while frames arrive late. */
+  adapt: boolean;
+  /** Show frame rate and graphics card. */
+  stats: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -100,6 +113,15 @@ export const DEFAULTS: Settings = {
   sound: false,
   bright: 1,
   quality: 'auto',
+  gScale: 1,
+  gMsaa: '4',
+  gLeaves: 1,
+  gSoft: true,
+  gSway: 'smooth',
+  gFur: 12,
+  fps: 'auto',
+  adapt: true,
+  stats: false,
 };
 
 const OPTIONS: Partial<Record<keyof Settings, readonly string[]>> = {
@@ -112,7 +134,10 @@ const OPTIONS: Partial<Record<keyof Settings, readonly string[]>> = {
   eyec: ['auto', 'gold', 'green', 'blue', 'copper'],
   view: ['pond', 'low', 'under'],
   city: Object.keys(CITIES),
-  quality: ['auto', 'eco', 'sharp'],
+  quality: ['auto', 'eco', 'sharp', 'custom'],
+  gMsaa: ['0', '2', '4', '8'],
+  gSway: ['full', 'smooth', 'saver'],
+  fps: ['auto', '30', 'max'],
   track: ['auto', ...TRACKS.map((t) => t.id)],
 };
 
@@ -134,6 +159,9 @@ const LIMITS: Partial<Record<keyof Settings, readonly [number, number]>> = {
   volM: [0, 1],
   volN: [0, 1],
   bright: [0.6, 1.6],
+  gScale: [0.5, 1.5],
+  gLeaves: [0.3, 1],
+  gFur: [0, 24],
 };
 
 export const settings: Settings = { ...DEFAULTS };
@@ -159,4 +187,4 @@ export function parseSettings(raw: unknown): Partial<Settings> {
   }
   return out;
 }
-const WHOLE = new Set<keyof Settings>(['fishN', 'flies', 'butts', 'fireflies']);
+const WHOLE = new Set<keyof Settings>(['fishN', 'flies', 'butts', 'fireflies', 'gFur']);

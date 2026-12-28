@@ -164,7 +164,7 @@ export function fbo(t: WebGLTexture) {
   return f;
 }
 
-/** An off-screen buffer. With `samples` it draws multisampled and `resolve` copies it into the texture. */
+/** An off-screen picture: `f` is drawn into, `t` is what comes out after `resolve`. */
 export interface Target {
   t: WebGLTexture;
   f: WebGLFramebuffer;
@@ -174,23 +174,15 @@ export interface Target {
   free(): void;
 }
 
-export function target(w: number, h: number, samples = 0): Target {
-  const t = tex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  const r = fbo(t);
-  if (!samples)
-    return {
-      t,
-      r,
-      f: r,
-      w,
-      h,
-      free: () => {
-        gl.deleteTexture(t);
-        gl.deleteFramebuffer(r);
-      },
-    };
-  const n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES) ?? samples);
-  const f = gl.createFramebuffer()!;
+/** What a scene is drawn into before `resolve` copies it to a texture: colour and depth, multisampled if asked. */
+export interface Canvas3D {
+  f: WebGLFramebuffer;
+  free(): void;
+}
+
+export function canvas3D(w: number, h: number, samples: number): Canvas3D {
+  const n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES) ?? samples),
+    f = gl.createFramebuffer()!;
   gl.bindFramebuffer(gl.FRAMEBUFFER, f);
   const buffers = (
     [
@@ -205,16 +197,32 @@ export function target(w: number, h: number, samples = 0): Target {
     return b;
   });
   return {
+    f,
+    free() {
+      gl.deleteFramebuffer(f);
+      for (const b of buffers) gl.deleteRenderbuffer(b);
+    },
+  };
+}
+
+/**
+ * A texture to draw into. With `samples` it gets depth and smooth edges. Every target has buffers of its own: when two
+ * shared them, the first picture was lost on some drivers.
+ */
+export function target(w: number, h: number, samples?: number): Target {
+  const t = tex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null),
+    r = fbo(t),
+    canvas = samples === undefined ? null : canvas3D(w, h, samples);
+  return {
     t,
     r,
-    f,
+    f: canvas?.f ?? r,
     w,
     h,
     free() {
       gl.deleteTexture(t);
       gl.deleteFramebuffer(r);
-      gl.deleteFramebuffer(f);
-      for (const b of buffers) gl.deleteRenderbuffer(b);
+      canvas?.free();
     },
   };
 }

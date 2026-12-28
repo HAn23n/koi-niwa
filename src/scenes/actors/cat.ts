@@ -1,7 +1,7 @@
 /** Cat geometry: one smooth sculpted skin, two-bone legs and shells of fur. */
 import { CAT_POS, CAT_SIZE, CAT_YAW, cat } from '@/domain/animals/cat';
 import { frameOf, offset } from '@/domain/animals/frame';
-import { quality } from '@/domain/quality';
+import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { world } from '@/domain/world';
 import { gl } from '@/engine/gpu';
@@ -21,9 +21,9 @@ export function drawCat(fur = false) {
   if (cat.a > 0.99) {
     drawMesh(catPart.m);
     if (fur) {
-      const n = quality.tier ? 6 : 12;
+      const n = graphics.fur;
       gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       for (let i = 1; i <= n; i++) {
         gl.uniform1f(actorProgram.u.uShell, i / n);

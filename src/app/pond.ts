@@ -10,7 +10,7 @@ import { gardenBase } from '@/scenes/ground';
 import { currentSeason } from '@/scenes/seasons';
 import { breath, breathStop } from '@/domain/breath';
 import { scatterLeaves } from '@/domain/leaves';
-import { pickTier, quality } from '@/domain/quality';
+import { pickGraphics, quality } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { resetSky } from '@/domain/sky';
 import { world } from '@/domain/world';
@@ -58,7 +58,7 @@ export function startPond(
     openContext(canvas);
     quality.auto = Math.max(isPhone() ? 1 : 0, loadTier());
     quality.scale = 1;
-    pickTier();
+    pickGraphics(devicePixelRatio);
     resetSky();
     for (const step of [gardenBase, decor, currentSeason, catShapes]) {
       await breathe();

@@ -8,6 +8,7 @@ import { Dock } from './components/Dock';
 import { FocusTimer } from './components/FocusTimer';
 import { Breathing, StatusScreen, ToastMessage, Veil } from './components/Messages';
 import { Panel } from './components/Panel';
+import { StatsLine } from './components/StatsLine';
 import { Wallpaper } from './components/Wallpaper';
 import { useMessages } from './i18n';
 import { createOverlay } from './overlay';
@@ -54,6 +55,7 @@ export function App() {
           {FEATURES.focusTimer && <FocusTimer />}
           <Breathing />
           <ToastMessage />
+          <StatsLine />
         </>
       )}
       <Veil />

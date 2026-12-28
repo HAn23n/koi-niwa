@@ -26,6 +26,8 @@ export const water = register({
   fbo: [] as WebGLFramebuffer[],
   shore: null! as WebGLTexture,
   cur: 0,
+  /** How far the picture is between the last two steps, so waves move evenly at any frame rate. */
+  mix: 1,
   create() {
     this.tex = [0, 1].map(() => tex(SIM_W, SIM_H, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null));
     this.fbo = this.tex.map(fbo);

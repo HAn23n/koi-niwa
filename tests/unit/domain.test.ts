@@ -5,8 +5,8 @@ import { cam, camHit, screenToFrame, setView, updateRect, viewport, worldToScree
 import { emit, listenerCount, on } from '@/domain/events';
 import { drift, scatterLeaves, stepLeaves } from '@/domain/leaves';
 import { onDeck, randomSpot, shoreDist } from '@/domain/pond';
-import { pickTier, quality } from '@/domain/quality';
-import { DEFAULTS, settings, type Theme } from '@/domain/settings';
+import { asCustom, graphics, pickGraphics, PROFILES, quality } from '@/domain/quality';
+import { DEFAULTS, parseSettings, settings, type Theme } from '@/domain/settings';
 import { currentTrack } from '@/domain/tracks';
 import { update } from '@/domain/update';
 import { sendWish, wishes } from '@/domain/wishes';
@@ -129,18 +129,32 @@ describe('small rules', () => {
     expect(currentTrack({ ...DEFAULTS, theme: 'winter' })).toBe('box');
     expect(currentTrack({ ...DEFAULTS, theme: 'winter', track: 'lofi' })).toBe('lofi');
   });
-  it('picks the drawing tier from the setting, or from what the device managed', () => {
+  it('picks the graphics from the setting, or from what the device managed', () => {
     quality.auto = 1;
-    for (const [setting, tier] of [
-      ['auto', 1],
-      ['eco', 2],
-      ['sharp', 0],
-    ] as const) {
-      settings.quality = setting;
-      pickTier();
-      expect(quality.tier).toBe(tier);
-    }
-    quality.auto = quality.tier = 0;
+    settings.quality = 'auto';
+    pickGraphics(2);
+    expect(graphics).toMatchObject(PROFILES[1]);
+    settings.quality = 'eco';
+    pickGraphics(2);
+    expect(graphics).toMatchObject(PROFILES[2]);
+    settings.quality = 'sharp';
+    pickGraphics(2);
+    expect(graphics.pixels).toBeGreaterThan(PROFILES[0].pixels);
+    quality.auto = 0;
+    settings.quality = 'auto';
+    pickGraphics(1);
+  });
+  it('starts fine-tuning from what is on screen', () => {
+    settings.quality = 'eco';
+    pickGraphics(2);
+    const before = { ...graphics };
+    Object.assign(settings, asCustom(1.4, 2));
+    expect(parseSettings(settings)).toMatchObject({ quality: 'custom', gScale: 0.7, gMsaa: '2' });
+    pickGraphics(2);
+    const { leaves, soft, sway, fur, msaa } = before;
+    expect(graphics).toMatchObject({ density: 1.4, leaves, soft, sway, fur, msaa });
+    Object.assign(settings, DEFAULTS);
+    pickGraphics(1);
   });
   it('drops book entries it cannot trust', () => {
     expect(

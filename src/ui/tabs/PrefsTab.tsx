@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { downloadSave, resetSettings, uploadSave } from '@/app/actions';
 import { canSave } from '@/services/storage';
 import { WALLPAPERS, type WallpaperId } from '@/services/wallpaper';
-import { Chip, Group, Label, Note, Range, Tiles } from '../components/controls';
+import { Chip, Group, Label, Note, Range, Switch, Tiles } from '../components/controls';
 import { useMessages } from '../i18n';
+import { useApp } from '../useApp';
 
 export function PrefsTab({ onWallpaper }: { onWallpaper(id: WallpaperId): void }) {
   const { prefs: t } = useMessages();
@@ -29,16 +30,65 @@ export function PrefsTab({ onWallpaper }: { onWallpaper(id: WallpaperId): void }
         </div>
       </Group>
       <Range setting="bright" title={t.brightness} min={0.6} max={1.6} step={0.05} />
-      <Tiles
-        setting="quality"
-        title={t.quality}
-        options={(['auto', 'eco', 'sharp'] as const).map((value) => ({ value, label: t.qualities[value] }))}
-      />
-      <Note>{t.qualityNote}</Note>
+      <GraphicsGroup />
       <DataGroup />
       <Group>
         <Chip onClick={resetSettings}>{t.reset}</Chip>
         <Note>{t.resetNote}</Note>
+      </Group>
+    </>
+  );
+}
+
+function GraphicsGroup() {
+  const { prefs: t, off } = useMessages(),
+    custom = useApp((s) => s.settings.quality === 'custom');
+  return (
+    <>
+      <Tiles
+        setting="quality"
+        title={t.quality}
+        options={(['auto', 'eco', 'sharp', 'custom'] as const).map((value) => ({ value, label: t.qualities[value] }))}
+      />
+      {custom ? (
+        <div className="fine">
+          <Range setting="gScale" title={t.scale} min={0.5} max={1.5} step={0.05} />
+          <Note>{t.scaleNote}</Note>
+          <Tiles
+            setting="gMsaa"
+            title={t.msaa}
+            options={(['0', '2', '4', '8'] as const).map((value) => ({
+              value,
+              label: value === '0' ? off : `${value}×`,
+            }))}
+          />
+          <Tiles
+            setting="gSway"
+            title={t.sway}
+            options={(['saver', 'smooth', 'full'] as const).map((value) => ({ value, label: t.sways[value] }))}
+          />
+          <Note>{t.swayNote}</Note>
+          <Range setting="gLeaves" title={t.leaves} min={0.3} max={1} step={0.05} />
+          <Range setting="gFur" title={t.fur} min={0} max={24} step={2} format={(n) => (n ? t.furLayers(n) : off)} />
+          <Group>
+            <Switch setting="gSoft" title={t.soft} />
+          </Group>
+        </div>
+      ) : (
+        <Note>{t.qualityNote}</Note>
+      )}
+      <Tiles
+        setting="fps"
+        title={t.fps}
+        options={(['30', 'auto', 'max'] as const).map((value) => ({
+          value,
+          label: value === '30' ? value : t.fpsChoices[value],
+        }))}
+      />
+      <Note>{t.fpsNote}</Note>
+      <Group>
+        <Switch setting="adapt" title={t.adapt} />
+        <Switch setting="stats" title={t.stats} />
       </Group>
     </>
   );

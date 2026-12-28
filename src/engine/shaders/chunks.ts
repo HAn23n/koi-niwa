@@ -37,6 +37,16 @@ vec3 rayOf(vec2 uv) {
 }
 `;
 
+/** Water height at a point of the pool, between the last two steps of the simulation. */
+export const WAVE = `
+uniform sampler2D uH;
+uniform float uWaveMix;
+float wave(vec2 p) {
+  vec2 h = texture(uH, p).xy;
+  return mix(h.y, h.x, uWaveMix);
+}
+`;
+
 export const NOISE = `
 float h1(vec2 p) {
   p = fract(p*vec2(123.34, 456.21));

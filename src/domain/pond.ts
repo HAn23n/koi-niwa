@@ -160,6 +160,17 @@ export const DECK_LAMPS = [
   [0.66, 0.12],
 ].map((q) => deckPoint(q[0], q[1]));
 
+const pads = new Float32Array(PADS.length * 4);
+/** Where every lily pad has drifted to, and the cosine and sine of its turn. */
+export function padUniforms() {
+  for (let i = 0; i < PADS.length; i++) {
+    const [x, , z] = padAt(i),
+      turn = i * 2.4 + Math.sin((world.time * 0.35 + i * 2.1) * 0.6) * 0.07;
+    pads.set([x, z, Math.cos(turn), Math.sin(turn)], i * 4);
+  }
+  return pads;
+}
+
 export const padAt = (i: number) => {
   const [px, py, rr] = PADS[i],
     w = toWorld(px, py),

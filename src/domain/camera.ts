@@ -133,3 +133,27 @@ export function worldToScreen(x: number, y: number, z: number) {
     ((q[1] / IMG_H - viewport.rect[1]) / viewport.rect[3]) * viewport.h,
   ];
 }
+
+/** Whether any part of a box may be in view. `mirror` asks for its reflection in the water. */
+export function inView(min: readonly number[], max: readonly number[], mirror = false) {
+  const { rect } = viewport,
+    left = rect[0] * IMG_W,
+    right = (rect[0] + rect[2]) * IMG_W,
+    top = rect[1] * IMG_H,
+    bottom = (rect[1] + rect[3]) * IMG_H;
+  let west = true,
+    east = true,
+    above = true,
+    below = true;
+  for (let i = 0; i < 8; i++) {
+    const y = i & 2 ? max[1] : min[1],
+      q = camPix(i & 1 ? max[0] : min[0], mirror ? -y : y, i & 4 ? max[2] : min[2]);
+    // Behind the camera: the projection says nothing useful, so play safe.
+    if (q[2] < 0.05) return true;
+    west &&= q[0] < left;
+    east &&= q[0] > right;
+    above &&= q[1] < top;
+    below &&= q[1] > bottom;
+  }
+  return !(west || east || above || below);
+}

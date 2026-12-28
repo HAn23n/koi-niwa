@@ -8,7 +8,7 @@ import { type Settings, parseSettings, settings } from '@/domain/settings';
 
 export const SAVE_KEY = 'koi-niwa';
 export const SAVE_VERSION = 1;
-const PERF_KEY = 'koi-niwa-perf';
+const PERF_KEY = 'koi-niwa-perf-2';
 const MAX_IMPORT_BYTES = 200_000;
 
 export interface SaveFile {

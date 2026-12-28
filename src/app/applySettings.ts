@@ -2,7 +2,7 @@
 import { setView } from '@/domain/camera';
 import { setFish, syncFry } from '@/domain/fish';
 import { changeSeasonLeaves } from '@/domain/leaves';
-import { pickTier, quality } from '@/domain/quality';
+import { pickGraphics, quality } from '@/domain/quality';
 import { type Settings, settings } from '@/domain/settings';
 import { clock, sky } from '@/domain/sky';
 import { world } from '@/domain/world';
@@ -14,6 +14,8 @@ let previous: Settings | null = null;
 
 /** Settings that move something standing in the light, so the shadow map must be drawn again. */
 const CASTS_SHADOW = ['theme', 'bloom', 'wagasa', 'toro', 'shishi', 'turtle', 'glowShroom'] as const;
+
+const GRAPHICS = ['quality', 'gScale', 'gMsaa', 'gLeaves', 'gSoft', 'gSway', 'gFur', 'adapt'] as const;
 
 /** Tells the interface whether lanterns would glow now. */
 export const publishDark = () => app.set({ dark: sky.phase === 'night' || sky.phase === 'dusk' });
@@ -28,9 +30,9 @@ export function applySettings() {
   setFish(settings.fishN);
   if (old && CASTS_SHADOW.some((key) => old[key] !== settings[key])) shadow.dirty = true;
   if (old && old.theme !== settings.theme) changeSeasonLeaves();
-  if (old && old.quality !== settings.quality) {
+  if (old && GRAPHICS.some((key) => old[key] !== settings[key])) {
     quality.scale = 1;
-    pickTier();
+    pickGraphics(devicePixelRatio);
     resize();
   }
   syncFry();

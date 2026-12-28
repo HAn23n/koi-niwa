@@ -3,12 +3,24 @@ import { CAT_POS, CAT_SIZE, CAT_YAW, cat } from '@/domain/animals/cat';
 import { breathU } from '@/domain/breath';
 import { cam, viewport } from '@/domain/camera';
 import { drift } from '@/domain/leaves';
-import { quality } from '@/domain/quality';
+import { graphics } from '@/domain/quality';
 import { hasPetals, settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { type Program, gl } from '@/engine/gpu';
+import { water } from '@/engine/water';
+import { padUniforms } from '@/domain/pond';
 import { FOCAL } from '@/shared/projection';
+
+/**
+ * The moment being drawn. Usually now, but the garden layer is drawn over several frames and must hold its leaves
+ * still meanwhile.
+ */
+const moment = { time: 0, gust: 0 };
+export function drawAt(time = world.time, gust = drift.gust) {
+  moment.time = time;
+  moment.gust = gust;
+}
 
 export const lampUniforms = new Float32Array(32);
 
@@ -34,10 +46,12 @@ export function bindProgram(p: Program) {
       cat.a * (1 - 0.25 * cat.kb),
     );
   }
+  if (p.u.uWaveMix) gl.uniform1f(p.u.uWaveMix, water.mix);
+  if (p.u.uPad) gl.uniform4fv(p.u.uPad, padUniforms());
   if (p.u.uUnder) gl.uniform1f(p.u.uUnder, UW_ ? 1 : 0);
   if (p.u.uBr) gl.uniform4fv(p.u.uBr, breathU());
   gl.uniform4fv(p.u.uRect, viewport.rect);
-  if (p.u.uT) gl.uniform1f(p.u.uT, world.time);
+  if (p.u.uT) gl.uniform1f(p.u.uT, moment.time);
   if (p.u.uWet) gl.uniform1f(p.u.uWet, world.wet);
   if (p.u.uMist) gl.uniform1f(p.u.uMist, UW_ ? 0 : world.mist);
   if (p.u.uSun) gl.uniform1f(p.u.uSun, 1 - 0.42 * world.mist);
@@ -55,10 +69,10 @@ export function bindProgram(p: Program) {
   const f = (n: string, a: number) => p.u[n] && gl.uniform1f(p.u[n], a);
   f('uLampK', light.lampK);
   f('uNight', light.night);
-  f('uWind', settings.wind * (1 + drift.gust * 1.3));
+  f('uWind', settings.wind * (1 + moment.gust * 1.3));
   f('uRain', settings.rainAmt);
   f('uExp', settings.bright);
-  f('uLow', quality.tier ? 1 : 0);
+  f('uLow', graphics.soft ? 0 : 1);
   f('uMoss', settings.moss);
   f('uDuck', settings.theme === 'winter' ? 0 : settings.duck);
   f('uRaft', hasPetals() ? settings.carpet * drift.raft : 0);

@@ -4,36 +4,34 @@ import { cat } from '@/domain/animals/cat';
 import { turtleSwimming } from '@/domain/animals/turtle';
 import { cam } from '@/domain/camera';
 import { fish, pond } from '@/domain/fish';
-import { TIERS, quality } from '@/domain/quality';
-import { settings } from '@/domain/settings';
+import { graphics } from '@/domain/quality';
+import { lotusOn, settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { begin, bindTex, gl, quad, resolve } from '@/engine/gpu';
 import { drawLeaves, drawMesh } from '@/engine/mesh';
-import { drawScene } from '@/engine/scene';
+import { type Layer, advanceLayers, showLayer } from '@/engine/layers';
+import { drawMovingScenery, endScene, gardenSlices, startSolid } from '@/engine/scene';
 import { actorProgram } from '@/engine/shaders/actors';
 import { mainProgram } from '@/engine/shaders/composite';
 import { fishProgram } from '@/engine/shaders/fish';
 import { leafProgram } from '@/engine/shaders/leaves';
-import { solidProgram } from '@/engine/shaders/solid';
 import { underProgram } from '@/engine/shaders/underwater';
 import { bakeShadow, shadow } from '@/engine/shadow';
-import { bindProgram } from '@/engine/uniforms';
+import { bindProgram, drawAt } from '@/engine/uniforms';
 import { targets } from '@/engine/viewport';
 import { water } from '@/engine/water';
 import { buildCat, drawCat } from '@/scenes/actors/cat';
 import { buildCrit, drawCrit } from '@/scenes/actors/critters';
 import { buildLeaves, fallingBatch, petalFallBatch } from '@/scenes/actors/fallingLeaves';
 import { BODY_U, BODY_V, buildFish, fishBody, fishFins } from '@/scenes/actors/fish';
-import { buildLamps, drawGlow, ink, sprites } from '@/scenes/actors/lamps';
-import { buildLotus, lotusMesh } from '@/scenes/actors/lotus';
+import { buildLamps, drawGlow, sprites } from '@/scenes/actors/lamps';
+import { buildFood, foodMesh, lotusMesh } from '@/scenes/actors/lotus';
 import { critters } from '@/scenes/actors/sculpt';
 import { buildShi } from '@/scenes/actors/shishi';
 import { buildTurtle, drawTurtle, turtleMesh } from '@/scenes/actors/turtle';
 import { decor } from '@/scenes/decor';
 import { hash } from '@/shared/math';
-
-let frameNo = 0;
 
 const bindAll = (p: Program, textures: Record<string, WebGLTexture>) =>
   Object.entries(textures).forEach(([name, t], unit) => bindTex(p, name, t, unit));
@@ -42,7 +40,7 @@ function drawUnder() {
   // The lamps are not in view, but their light is, and it flickers.
   buildLamps();
   buildFish();
-  buildLotus();
+  buildFood();
   if (settings.turtle && settings.theme !== 'winter') buildTurtle();
   gl.disable(gl.CULL_FACE);
   const nB = (fish.length + pond.fry.length) * BODY_U * BODY_V * 6;
@@ -51,18 +49,9 @@ function drawUnder() {
   gl.depthMask(true);
   gl.disable(gl.BLEND);
   if (settings.turtle) {
-    bindProgram(solidProgram);
-    gl.uniform1i(solidProgram.u.uMode, 0);
-    gl.uniformMatrix4fv(solidProgram.u.uSMm, false, shadow.matrix);
-    gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, shadow.tex);
-    gl.uniform1i(solidProgram.u.uSM, 7);
-    gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, ink.tex);
-    gl.uniform1i(solidProgram.u.uInk, 6);
+    startSolid(0, shadow.tex);
     drawMesh(decor().rock);
-    gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, null);
+    endScene();
   }
   bindProgram(fishProgram);
   gl.uniform1i(fishProgram.u.uShadow, 0);
@@ -71,7 +60,7 @@ function drawUnder() {
   bindProgram(actorProgram);
   gl.uniform1i(actorProgram.u.uShadow, 0);
   bindTex(actorProgram, 'uH', water.tex[water.cur], 0);
-  drawMesh(lotusMesh);
+  drawFloating();
   if (settings.turtle && settings.theme !== 'winter' && turtleSwimming()) drawMesh(turtleMesh);
   bindProgram(fishProgram);
   gl.enable(gl.BLEND);
@@ -125,36 +114,40 @@ const drawBodies = () => {
 };
 const turtleAwake = () => settings.turtle && settings.theme !== 'winter';
 
-/**
- * `full` redraws everything, for a still picture. Otherwise the slower parts take turns, as the quality tier allows;
- * fish and water are always drawn.
- */
+/** Lily pads, and food when there is any. */
+const drawFloating = () => {
+  if (lotusOn()) drawMesh(lotusMesh);
+  if (foodMesh.cnt) drawMesh(foodMesh);
+};
+
+const garden = { slices: gardenSlices, done: endScene };
+
+/** `full` draws everything anew, for a still picture. Otherwise the still garden is brought up to date bit by bit. */
 export function render(full = true) {
-  if (shadow.dirty) bakeShadow();
+  drawAt();
+  const changed = shadow.dirty;
+  if (changed) bakeShadow();
   if (cam.mode === 'under') {
     drawUnder();
     return;
   }
-  const tier = TIERS[quality.tier],
-    redraw = full || cam.moved;
-  const garden = redraw || frameNo % tier.top === 0,
-    reflection = redraw || frameNo % tier.refl === (tier.refl > 1 ? 1 : 0);
-  frameNo++;
+  // Lightning lights the whole garden at once, so it cannot wait its turn.
+  const whole = full || changed || cam.moved || world.flash > 0.02;
   cam.moved = false;
 
   buildFish();
-  if (garden) buildActors(full);
+  buildActors();
   gl.disable(gl.CULL_FACE);
+  advanceLayers([targets.garden, targets.mirror], garden, whole);
   drawShade();
-  if (reflection) drawAbove(targets.refl, 2);
+  drawAbove(targets.refl, targets.mirror);
   drawFish();
-  if (garden) drawAbove(targets.top, 0);
+  drawAbove(targets.top, targets.garden);
   drawWater();
 }
 
-function buildActors(full: boolean) {
-  // Lily pads barely move, so the lower tiers rebuild them now and then.
-  if (full || quality.tier === 0 || pond.pellets.length || frameNo % 8 < 2) buildLotus();
+function buildActors() {
+  buildFood();
   buildLeaves();
   buildCrit();
   buildLamps();
@@ -173,7 +166,7 @@ function drawShade() {
   drawBodies();
   drawMesh(fishFins);
   bindActors(1);
-  drawMesh(lotusMesh);
+  drawFloating();
   drawMesh(critters);
   if (turtleAwake()) drawMesh(turtleMesh);
   bindProgram(leafProgram);
@@ -187,15 +180,17 @@ function drawShade() {
   drawLeaves(petalFallBatch);
 }
 
-/** Everything above the water: the picture itself (0), or its mirror image (2). */
-function drawAbove(to: Target, pass: 0 | 2) {
+/** Everything above the water, picture or mirror image: the garden as it stands, then all that moves in it. */
+function drawAbove(to: Target, layer: Layer) {
+  const { pass } = layer;
   begin(to);
-  drawScene(pass);
+  showLayer(layer);
+  drawMovingScenery(pass);
   bindActors(pass);
-  drawMesh(lotusMesh);
+  drawFloating();
   drawCrit();
   if (turtleAwake() && !turtleSwimming()) drawMesh(turtleMesh);
-  if (cat.a > 0.01) drawCat(pass === 0);
+  if (cat.a > 0.01) drawCat(pass === 0 && graphics.fur > 0);
   drawGlow(pass, to.w);
   resolve(to);
 }

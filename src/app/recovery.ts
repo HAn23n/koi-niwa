@@ -4,7 +4,7 @@
  * First the pond rebuilds itself. If it keeps happening, the drawing load is probably the cause, so quality drops a
  * tier. If that does not help either, or the context never returns, the player gets a reload button.
  */
-import { pickTier, quality, TIERS } from '@/domain/quality';
+import { pickGraphics, PROFILES, quality } from '@/domain/quality';
 import { createResources, markLost } from '@/engine/gpu';
 import { render } from '@/engine/renderer';
 import { forgetTargets, resize } from '@/engine/viewport';
@@ -45,9 +45,9 @@ export function guardContext(canvas: HTMLCanvasElement, loop: Loop, signal: Abor
     async () => {
       clearTimeout(timer);
       if (losses.length >= RECOVERY.maxLosses) return;
-      if (losses.length >= 2 && quality.auto < TIERS.length - 1) {
+      if (losses.length >= 2 && quality.auto < PROFILES.length - 1) {
         saveTier(++quality.auto);
-        pickTier();
+        pickGraphics(devicePixelRatio);
       }
       try {
         // False means the context was lost again meanwhile; that event starts its own recovery.

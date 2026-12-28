@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Koi Niwa bench</title>
+    <style>
+      body {
+        margin: 0;
+        background: #10150e;
+        color: #f1eee2;
+        font:
+          13px/1.5 ui-monospace,
+          monospace;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      pre {
+        position: fixed;
+        inset: 0 auto auto 0;
+        margin: 0;
+        padding: 10px 14px;
+        background: #10150eee;
+        max-height: 100vh;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <pre>Starting…</pre>
+    <script type="module" src="./bench.ts"></script>
+  </body>
+</html>

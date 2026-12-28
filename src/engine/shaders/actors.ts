@@ -1,6 +1,6 @@
 /** Lotus, food, frog, insects, turtle, cat and bird. */
 import { prog } from '@/engine/gpu';
-import { CAM, LGT, MIST, NOISE, UWG } from '@/engine/shaders/chunks';
+import { CAM, LGT, MIST, NOISE, UWG, WAVE } from '@/engine/shaders/chunks';
 
 export const actorProgram = prog(
   `
@@ -13,20 +13,31 @@ out vec4 vU;
 flat out vec4 vI;
 uniform int uShadow;
 uniform float uShell;
-uniform sampler2D uH;
 ` +
     CAM +
+    WAVE +
     `
+uniform vec4 uPad[9];
 void main() {
-  vec3 p = aP;
+  vec3 p = aP, n = aN;
+  if (aI.x<2.5&&aI.z>.5) {
+    /* Lily pads are modelled around their own centre; aI.z says which pad, aI.w whether it turns with it */
+    vec4 pad = uPad[int(aI.z-.5)];
+    if (aI.w>.5) {
+      mat2 turn = mat2(pad.z, pad.w, -pad.w, pad.z);
+      p.xz = turn*p.xz;
+      n.xz = turn*n.xz;
+    }
+    p.xz += pad.xy;
+  }
   vec2 g = (p.xz-GR.xy)/GR.zw;
-  p.y += clamp(texture(uH, g).x, -.03, .03)*.9*smoothstep(.30, .08, p.y)*step(aI.x, 9.5);
+  p.y += clamp(wave(g), -.03, .03)*.9*smoothstep(.30, .08, p.y)*step(aI.x, 9.5);
   if (aI.x>9.5&&uShell>0.) {
     float pt = aU.w, ln = pt<.5?.072:pt<1.5?.045*smoothstep(.62, .05, aU.x)+.012:pt<2.5?.014:pt<3.5?.026*(1.-aU.x*.6):pt<4.5?.070:0.;
     p += (normalize(aN)+vec3(0., -.45, 0.)*uShell)*uShell*ln*.136;
   }
   vP = p;
-  vN = aN;
+  vN = n;
   vU = aU;
   vI = aI;
   if (uShadow == 1) {

@@ -1,6 +1,6 @@
 /** Renders the current scene at an exact size for use as a wallpaper. */
 import { viewport } from '@/domain/camera';
-import { quality } from '@/domain/quality';
+import { graphics, PROFILES } from '@/domain/quality';
 import { gl } from '@/engine/gpu';
 import { render } from '@/engine/renderer';
 import { resize, resizeExact } from '@/engine/viewport';
@@ -23,12 +23,12 @@ export async function capture(id: WallpaperId, panX: number): Promise<Blob> {
   if (gl.isContextLost()) throw new Error('The graphics context is not available');
   if (Math.max(w, h) > gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
     throw new Error('This device cannot draw a picture that large');
-  const before = { panX: viewport.panX, panY: viewport.panY, tier: quality.tier };
+  const before = { panX: viewport.panX, panY: viewport.panY, graphics: { ...graphics } };
   let blob: Promise<Blob | null>;
   try {
     // Drain old errors, so a failed allocation below is really ours.
     while (gl.getError() !== gl.NO_ERROR && !gl.isContextLost());
-    quality.tier = 0;
+    Object.assign(graphics, PROFILES[0]);
     viewport.panX = panX;
     if (w / h <= IMG_W / IMG_H) viewport.panY = 0.5;
     resizeExact(w, h);
@@ -37,7 +37,7 @@ export async function capture(id: WallpaperId, panX: number): Promise<Blob> {
     // toBlob reads the canvas now and encodes later, so the size can be put back right away.
     blob = new Promise((done) => canvas.toBlob(done, 'image/png'));
   } finally {
-    quality.tier = before.tier;
+    Object.assign(graphics, before.graphics);
     viewport.panX = before.panX;
     viewport.panY = before.panY;
     resize();

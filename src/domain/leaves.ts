@@ -2,7 +2,7 @@
 import { hangers } from '@/domain/anchors';
 import { fish } from '@/domain/fish';
 import { DECK_Y, onDeck, randomSpot, shoreDist } from '@/domain/pond';
-import { TIERS, quality } from '@/domain/quality';
+import { graphics } from '@/domain/quality';
 import { hasPetals, settings } from '@/domain/settings';
 import { ground, mound } from '@/domain/terrain';
 import { ripple, world } from '@/domain/world';
@@ -98,11 +98,7 @@ function spawnLeaf(): Leaf | null {
   if (settings.theme === 'winter') return null;
   const mp = settings.theme === 'autumn',
     pet = hasPetals();
-  if (
-    pet
-      ? drift.petals >= (mp ? 80 : MAX_PETALS) * TIERS[quality.tier].pet
-      : drift.leaves.length - drift.petals >= MAX_LEAVES
-  )
+  if (pet ? drift.petals >= (mp ? 80 : MAX_PETALS) * graphics.petals : drift.leaves.length - drift.petals >= MAX_LEAVES)
     return null;
   if (pet) drift.petals++;
   let x, y, z;

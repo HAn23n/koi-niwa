@@ -2,7 +2,7 @@
 import { settings } from '@/domain/settings';
 import { light } from '@/domain/sky';
 import { gl, register } from '@/engine/gpu';
-import { drawScene } from '@/engine/scene';
+import { drawShadowCasters } from '@/engine/scene';
 import { buildShi } from '@/scenes/actors/shishi';
 import { normalize } from '@/shared/math';
 
@@ -80,6 +80,6 @@ export function bakeShadow() {
   gl.enable(gl.DEPTH_TEST);
   gl.depthMask(true);
   gl.clear(gl.DEPTH_BUFFER_BIT);
-  drawScene(1, shadow.dummy);
+  drawShadowCasters();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }

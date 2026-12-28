@@ -1,20 +1,26 @@
 /** The frame loop: simulate, move the water in fixed steps, draw, and lower the quality when frames come late. */
-import { quality, TIERS, pickTier } from '@/domain/quality';
+import { createPacer } from '@/domain/pacing';
+import { graphics, pickGraphics, PROFILES, quality } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { update } from '@/domain/update';
+import { gl } from '@/engine/gpu';
+import { cardName, startMeter, stopMeter } from '@/engine/meter';
 import { render } from '@/engine/renderer';
 import { resize } from '@/engine/viewport';
-import { simStep } from '@/engine/water';
+import { simStep, water } from '@/engine/water';
 import { saveTier } from '@/services/storage';
 import { clamp } from '@/shared/math';
+import { app } from './state';
 
 const STEP = 1 / 60;
 const MAX_FRAME = 0.05;
-/** A frame slower than this counts against the device. */
+/** A frame slower than this counts against the device: at 60 a second, and when the player asked for 30. */
 const LATE = 0.0235;
+const LATE_AT_30 = 0.042;
 const WARM_UP = 30;
 const PATIENCE = 32;
-const MIN_SCALE = 0.6;
+const MIN_SCALE = 0.5;
+const STATS_EVERY = 0.5;
 
 export interface Loop {
   start(): void;
@@ -25,49 +31,83 @@ export interface Loop {
 }
 
 export function createLoop(afterFrame: () => void, onError: (error: unknown) => void): Loop {
+  const pacer = createPacer();
   let request = 0,
+    lastTick = 0,
     last = 0,
     pending = 0,
     late = 0,
     frames = 0,
-    refit = false;
+    refit = false,
+    counted = { frames: 0, time: 0, cpu: 0 };
 
-  const frame = (now: number) => {
-    request = requestAnimationFrame(frame);
-    const raw = Math.max(0, (now - last) / 1000),
-      dt = clamp(raw, 0, MAX_FRAME);
+  const tick = (now: number) => {
+    request = requestAnimationFrame(tick);
+    const gap = (now - lastTick) / 1000;
+    lastTick = now;
+    if (!pacer.tick(gap, settings.fps)) return;
+    const elapsed = Math.max(0, (now - last) / 1000);
     last = now;
     try {
-      if (refit) {
-        refit = false;
-        resize();
-      }
-      update(dt);
-      pending = Math.min(pending + dt, MAX_FRAME);
-      for (; pending >= STEP; pending -= STEP) simStep();
-      render(false);
-      afterFrame();
-      if (++frames > WARM_UP && raw < 0.2 && settings.quality === 'auto') watchSpeed(raw);
+      frame(elapsed);
     } catch (error) {
       stop();
       onError(error);
     }
   };
 
-  /** Late frames add up and good ones pay back, so a single hiccup never costs quality. */
-  function watchSpeed(raw: number) {
-    late = Math.max(0, late + (raw > LATE ? 1 : -0.5));
-    if (late <= PATIENCE) return;
-    late = 0;
-    if (quality.auto < TIERS.length - 1) {
-      frames = 0;
-      saveTier(++quality.auto);
-      pickTier();
-      resize();
-    } else if (quality.scale > MIN_SCALE) {
-      quality.scale *= 0.85;
+  function frame(elapsed: number) {
+    const began = performance.now(),
+      dt = clamp(pacer.steady(elapsed), 0, MAX_FRAME);
+    if (refit) {
+      refit = false;
       resize();
     }
+    if (settings.stats) startMeter();
+    update(dt);
+    pending = Math.min(pending + dt, MAX_FRAME);
+    for (; pending >= STEP; pending -= STEP) simStep();
+    water.mix = pending / STEP;
+    render(false);
+    if (settings.stats) publishStats(elapsed, began, stopMeter());
+    afterFrame();
+    if (++frames > WARM_UP && elapsed < 0.2 && settings.adapt) watchSpeed(elapsed);
+  }
+
+  /** Late frames add up and good ones pay back, so a single hiccup never costs quality. */
+  function watchSpeed(elapsed: number) {
+    late = Math.max(0, late + (elapsed > (settings.fps === '30' ? LATE_AT_30 : LATE) ? 1 : -0.5));
+    if (late <= PATIENCE) return;
+    late = frames = 0;
+    if (settings.quality === 'auto' && quality.auto < PROFILES.length - 1) {
+      saveTier(++quality.auto);
+      pickGraphics(devicePixelRatio);
+      resize();
+    } else if (quality.scale > MIN_SCALE) {
+      quality.scale = Math.max(MIN_SCALE, quality.scale * 0.85);
+      resize();
+    }
+  }
+
+  function publishStats(elapsed: number, began: number, gpu: number | null) {
+    counted.frames++;
+    counted.time += elapsed;
+    counted.cpu += performance.now() - began;
+    if (counted.time < STATS_EVERY) return;
+    app.set({
+      stats: {
+        fps: Math.round(counted.frames / counted.time),
+        hz: Math.round(pacer.hz),
+        cpu: counted.cpu / counted.frames,
+        gpu,
+        width: gl.drawingBufferWidth,
+        height: gl.drawingBufferHeight,
+        msaa: graphics.msaa,
+        lowered: quality.scale < 1,
+        card: cardName(),
+      },
+    });
+    counted = { frames: 0, time: 0, cpu: 0 };
   }
 
   function stop() {
@@ -79,8 +119,9 @@ export function createLoop(afterFrame: () => void, onError: (error: unknown) => 
     start() {
       if (request) return;
       late = frames = pending = 0;
-      last = performance.now();
-      request = requestAnimationFrame(frame);
+      pacer.reset();
+      last = lastTick = performance.now();
+      request = requestAnimationFrame(tick);
     },
     stop,
     fit() {

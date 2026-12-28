@@ -24,6 +24,22 @@ export type Toast =
   | { id: number; kind: 'calmDone' };
 export type LiveWeather = { state: 'loading' } | { state: 'failed' } | { state: 'ok'; wind: number; at: number };
 
+/** How the last half second went. Only measured while the player asks to see it. */
+export interface Stats {
+  fps: number;
+  /** The screen's own refreshes per second. */
+  hz: number;
+  /** Milliseconds of work per frame. */
+  cpu: number;
+  gpu: number | null;
+  width: number;
+  height: number;
+  msaa: number;
+  /** The resolution was lowered to keep up. */
+  lowered: boolean;
+  card: string;
+}
+
 export interface AppState {
   status: Status;
   settings: Settings;
@@ -40,6 +56,7 @@ export interface AppState {
   breath: { phase: BreathPhase; minutes: number } | null;
   veil: boolean;
   toast: Toast | null;
+  stats: Stats | null;
 }
 
 export const app = createStore<AppState>({
@@ -56,6 +73,7 @@ export const app = createStore<AppState>({
   breath: null,
   veil: false,
   toast: null,
+  stats: null,
 });
 
 /** Copies the live data into the store, after a load or an import. */

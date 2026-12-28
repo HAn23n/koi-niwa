@@ -214,44 +214,62 @@ export function blob(
       }
 }
 
+const RINGS = 16,
+  SIDES = 8;
+const SIDE_COS = Array.from({ length: SIDES + 1 }, (_, k) => Math.cos((k / SIDES) * TAU));
+const SIDE_SIN = Array.from({ length: SIDES + 1 }, (_, k) => Math.sin((k / SIDES) * TAU));
+
+/** A round tube through the points `P`, with radius `rd` at each. */
 export function limb(P: Vec[], rd: number[]) {
-  const n = P.length - 1,
-    at = (t: number) => {
-      const q = clamp(t, 0, 0.9999) * n,
-        i = q | 0,
-        f = q - i,
-        g = (k: number) => P[clamp(k, 0, n)];
-      return [0, 1, 2]
-        .map((j) => {
-          const a = g(i - 1)[j],
-            b = g(i)[j],
-            c = g(i + 1)[j],
-            d = g(i + 2)[j];
-          return (
-            0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f)
-          );
-        })
-        .concat(mix(rd[i], rd[Math.min(n, i + 1)], f));
-    };
-  surface(16, 8, (u: number, v: number) => {
-    const q = at(u),
-      e = at(Math.min(1, u + 0.03)),
-      w = at(Math.max(0, u - 0.03)),
-      D = [e[0] - w[0], e[1] - w[1], e[2] - w[2]],
-      l = Math.hypot(...D) || 1;
-    let X = [-D[2] / l, 0, D[0] / l];
-    const xl = Math.hypot(...X) || 1;
-    X = X.map((v) => v / xl);
-    const Y = [
-        (D[1] / l) * X[2] - (D[2] / l) * X[1],
-        (D[2] / l) * X[0] - (D[0] / l) * X[2],
-        (D[0] / l) * X[1] - (D[1] / l) * X[0],
-      ],
-      a = v * TAU,
-      c = Math.cos(a),
-      s = Math.sin(a),
-      k = q[3] * (u > 0.985 ? 0.05 : 1),
-      N = [0, 1, 2].map((i) => X[i] * c + Y[i] * s);
-    vert(critters, q[0] + N[0] * k, q[1] + N[1] * k, q[2] + N[2] * k, ...N, u, v, 2, 0, 4, 0);
-  });
+  const last = P.length - 1,
+    start = critters.n;
+  const spline = (t: number, axis: number) => {
+    const q = clamp(t, 0, 0.9999) * last,
+      i = q | 0,
+      f = q - i;
+    const a = P[Math.max(0, i - 1)][axis],
+      b = P[i][axis],
+      c = P[i + 1][axis],
+      d = P[Math.min(last, i + 2)][axis];
+    return 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f);
+  };
+  for (let r = 0; r <= RINGS; r++) {
+    const u = r / RINGS,
+      ahead = Math.min(1, u + 0.03),
+      behind = Math.max(0, u - 0.03),
+      cx = spline(u, 0),
+      cy = spline(u, 1),
+      cz = spline(u, 2);
+    let dx = spline(ahead, 0) - spline(behind, 0),
+      dy = spline(ahead, 1) - spline(behind, 1),
+      dz = spline(ahead, 2) - spline(behind, 2);
+    const l = Math.hypot(dx, dy, dz) || 1;
+    dx /= l;
+    dy /= l;
+    dz /= l;
+    const flat = Math.hypot(dz, dx) || 1,
+      xx = -dz / flat,
+      xz = dx / flat,
+      yx = dy * xz,
+      yy = dz * xx - dx * xz,
+      yz = -dy * xx,
+      q = clamp(u, 0, 0.9999) * last,
+      i = q | 0,
+      radius = mix(rd[i], rd[i + 1], q - i) * (u > 0.985 ? 0.05 : 1);
+    for (let k = 0; k <= SIDES; k++) {
+      const c = SIDE_COS[k],
+        s = SIDE_SIN[k],
+        nx = xx * c + yx * s,
+        ny = yy * s,
+        nz = xz * c + yz * s;
+      vert(critters, cx + nx * radius, cy + ny * radius, cz + nz * radius, nx, ny, nz, u, k / SIDES, 2, 0, 4, 0);
+    }
+  }
+  if (!pen.need) return;
+  for (let r = 0; r < RINGS; r++)
+    for (let k = 0; k < SIDES; k++) {
+      const o = start + r * (SIDES + 1) + k,
+        p = o + SIDES + 1;
+      pen.idx.push(o, p, o + 1, o + 1, p, p + 1);
+    }
 }

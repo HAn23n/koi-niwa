@@ -1,6 +1,6 @@
 /** Final image: water surface, refraction, reflection, mist and grading. */
 import { prog } from '@/engine/gpu';
-import { CAM, LGT, MIST, NOISE, PET, QUAD } from '@/engine/shaders/chunks';
+import { CAM, LGT, MIST, NOISE, PET, QUAD, WAVE } from '@/engine/shaders/chunks';
 import { SIM_H, SIM_W } from '@/engine/shaders/waves';
 
 export const mainProgram = prog(
@@ -8,7 +8,7 @@ export const mainProgram = prog(
   `
 in vec2 v;
 out vec4 o;
-uniform sampler2D uScene, uRefl, uSdf, uH, uFish, uShade;
+uniform sampler2D uScene, uRefl, uSdf, uFish, uShade;
 uniform float uT, uWet, uFlash, uExp, uRain, uNight;
 uniform vec3 uSkyC;
 uniform float uDuck, uRaft;
@@ -17,6 +17,7 @@ uniform vec2 uDrift;
 uniform float uLow;
 ` +
     CAM +
+    WAVE +
     NOISE +
     LGT +
     MIST +
@@ -89,7 +90,7 @@ void main() {
   if (sn.a<.996) {
     vec2 g = (P-GR.xy)/GR.zw;
     vec2 e = 1./vec2(${SIM_W}., ${SIM_H}.);
-    vec2 dh = vec2(texture(uH, g+vec2(e.x, 0)).x-texture(uH, g-vec2(e.x, 0)).x, texture(uH, g+vec2(0, e.y)).x-texture(uH, g-vec2(0, e.y)).x)/(2.*GR.zw*e);
+    vec2 dh = vec2(wave(g+vec2(e.x, 0))-wave(g-vec2(e.x, 0)), wave(g+vec2(0, e.y))-wave(g-vec2(0, e.y)))/(2.*GR.zw*e);
     dh = dh/(1.+length(dh)*1.4);
     float bg = 0.;
     if (uBr.w>.01) {

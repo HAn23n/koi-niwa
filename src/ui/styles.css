@@ -1027,6 +1027,26 @@ input[type='range']::-moz-range-thumb {
 .tiles.two {
   grid-template-columns: repeat(2, 1fr);
 }
+/* Fine-tuning belongs to the tile above it. */
+.fine {
+  margin-top: 10px;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--line);
+}
+.stats {
+  position: fixed;
+  z-index: 2;
+  left: calc(14px + env(safe-area-inset-left));
+  top: calc(14px + env(safe-area-inset-top));
+  max-width: min(300px, calc(100vw - 240px));
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--pane);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .pets {
   margin-top: 12px;
 }
@@ -1143,6 +1163,13 @@ input[type='range']::-moz-range-thumb {
   from {
     transform: translate(-50%, -14px);
     opacity: 0;
+  }
+}
+/* Likewise the frame rate. */
+@media (max-width: 560px) {
+  .stats {
+    top: calc(72px + env(safe-area-inset-top));
+    max-width: calc(100vw - 28px);
   }
 }
 /* On a narrow screen the toast goes under the corner buttons. */

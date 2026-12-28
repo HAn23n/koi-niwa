@@ -2,7 +2,7 @@
 import { found } from '@/domain/book';
 import { GROWN, grown, petLength, pets } from '@/domain/pets';
 import { randomSpot, swimDist } from '@/domain/pond';
-import { quality } from '@/domain/quality';
+import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { ripple, world } from '@/domain/world';
 import { emit } from '@/domain/events';
@@ -220,8 +220,8 @@ export function stepFish(f: Fish, dt: number) {
 }
 
 export function syncFry() {
-  const per = quality.tier ? 2 : 3,
-    cap = quality.tier ? 6 : 15,
+  const per = graphics.leaves < 1 ? 2 : 3,
+    cap = graphics.leaves < 1 ? 6 : 15,
     want: [Fish & { id: number }, number][] = [];
   if (settings.fry)
     for (const f of fish)

@@ -2,7 +2,7 @@
 import { fireflies } from '@/domain/animals/insects';
 import { viewport } from '@/domain/camera';
 import { DECK_LAMPS, FLOAT_LAMPS, TORO } from '@/domain/pond';
-import { TIERS, quality } from '@/domain/quality';
+import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
 import { WISH_COLORS, wishes } from '@/domain/wishes';
@@ -271,7 +271,7 @@ export function buildLamps() {
   if (settings.theme === 'winter') {
     const n =
         (Math.min(560, settings.leaves * (settings.weather === 'rain' ? settings.rainAmt * 330 : 120)) *
-          Math.max(0.5, TIERS[quality.tier].pet)) |
+          Math.max(0.5, graphics.petals)) |
         0,
       a = light.amb,
       wd = settings.wind * (settings.weather === 'rain' ? 0.55 : 0.16);
