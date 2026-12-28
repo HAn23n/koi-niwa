@@ -1,0 +1,257 @@
+/** Shared pen for small animals: ellipsoids, limbs and sculpted shapes appended to one mesh. */
+import { type Mesh, STRIDE, mesh, setIdx, upload, vert } from '@/engine/mesh';
+import { type Vec, TAU, clamp, mix, normalize } from '@/shared/math';
+
+export const pen = { idx: [] as number[], need: true, solid: 0 };
+/** A mesh of its own that is drawn with the shared pen. */
+export interface Part {
+  m: Mesh;
+  i: number[] | null;
+}
+export interface Sculpture {
+  P: Float32Array;
+  N: Float32Array;
+  nu: number;
+  nv: number;
+  n: number;
+}
+
+export const sculptInto = (o: Part, fn: () => void) => {
+  const sv = [critters.d, critters.n, pen.idx, pen.need] as const;
+  critters.d = o.m.d;
+  critters.n = 0;
+  pen.idx = o.i || [];
+  pen.need = !o.i;
+  fn();
+  o.m.n = critters.n;
+  const nw = !o.i;
+  o.i = pen.idx;
+  [critters.d, critters.n, pen.idx, pen.need] = sv;
+  upload(o.m);
+  if (nw) setIdx(o.m, o.i);
+};
+
+export function sculpt(nu: number, nv: number, c: Vec, f: (p: Vec) => number) {
+  const P: number[] = [],
+    N: number[] = [],
+    e = 0.004;
+  for (let i = 0; i <= nu; i++)
+    for (let k = 0; k <= nv; k++) {
+      const th = (i / nu) * Math.PI,
+        ph = (k / nv) * TAU,
+        d = [Math.cos(th), Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph)],
+        at = (q: number) => [c[0] + d[0] * q, c[1] + d[1] * q, c[2] + d[2] * q];
+      let hi = 2.2;
+      while (hi > 0.05 && f(at(hi)) > 0) hi -= 0.03;
+      let lo = hi;
+      hi += 0.03;
+      for (let q = 0; q < 12; q++) {
+        const m = (lo + hi) / 2;
+        f(at(m)) > 0 ? (hi = m) : (lo = m);
+      }
+      const p = at(lo),
+        n = normalize(
+          [0, 1, 2].map((j) => {
+            const a = [...p],
+              b = [...p];
+            a[j] += e;
+            b[j] -= e;
+            return f(a) - f(b);
+          }),
+        );
+      P.push(...p);
+      N.push(...n);
+    }
+  return { P: new Float32Array(P), N: new Float32Array(N), nu, nv, n: P.length / 3 } as Sculpture;
+}
+
+/* Places a sculpted shape in the scene. */
+export function place(
+  m: Sculpture,
+  o: Vec,
+  F: Vec,
+  U: Vec,
+  S_: Vec,
+  Z: number,
+  sy: number,
+  part: number,
+  v: number,
+  al: number,
+  op: number,
+) {
+  const D = critters.d,
+    s = critters.n;
+  let k = s * STRIDE;
+  for (let i = 0; i < m.n; i++) {
+    const j = i * 3,
+      x = m.P[j],
+      y = m.P[j + 1],
+      z = m.P[j + 2],
+      a = m.N[j],
+      b = m.N[j + 1],
+      c = m.N[j + 2],
+      Y = y * sy;
+    for (let q = 0; q < 3; q++) {
+      D[k + q] = o[q] + (F[q] * x + U[q] * Y + S_[q] * z) * Z;
+      D[k + 3 + q] = F[q] * a + U[q] * b + S_[q] * c;
+    }
+    D[k + 6] = x;
+    D[k + 7] = y;
+    D[k + 8] = z;
+    D[k + 9] = part;
+    D[k + 10] = 10;
+    D[k + 11] = v;
+    D[k + 12] = al;
+    D[k + 13] = op;
+    k += STRIDE;
+  }
+  critters.n += m.n;
+  if (pen.need)
+    for (let i = 0; i < m.nu; i++)
+      for (let q = 0; q < m.nv; q++) {
+        const a = s + i * (m.nv + 1) + q,
+          b = a + m.nv + 1;
+        pen.idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+}
+
+export const critters = mesh(9000);
+
+export function surface(nu: number, nv: number, fn: (u: number, v: number) => void) {
+  const b = critters,
+    s = b.n;
+  for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) fn(i / nu, k / nv);
+  for (let i = 0; i < nu; i++)
+    for (let k = 0; k < nv; k++) {
+      const o = s + i * (nv + 1) + k,
+        p = o + nv + 1;
+      pen.need && pen.idx.push(o, p, o + 1, o + 1, p, p + 1);
+    }
+}
+
+/* Ellipsoid at `c` with axes forward, up, side and radii `a`, `b`, `d` along them. */
+const sphereCache: Record<number, Float32Array> = {};
+
+const sphere = (nu: number, nv: number) =>
+  sphereCache[nu * 100 + nv] ||
+  (sphereCache[nu * 100 + nv] = (() => {
+    const a: number[] = [];
+    for (let i = 0; i <= nu; i++)
+      for (let k = 0; k <= nv; k++) {
+        const th = (i / nu) * Math.PI,
+          ph = (k / nv) * TAU;
+        a.push(Math.cos(th), Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), i / nu, k / nv);
+      }
+    return new Float32Array(a);
+  })());
+
+export function blob(
+  c: Vec,
+  F: Vec,
+  U: Vec,
+  S: Vec,
+  a: number,
+  b: number,
+  d: number,
+  kind: number,
+  seed: number,
+  part: number,
+  nu = 8,
+  nv = 12,
+) {
+  const t = sphere(nu, nv),
+    D = critters.d,
+    s = critters.n,
+    N = (nu + 1) * (nv + 1);
+  let o = s * STRIDE;
+  const f0 = F[0],
+    f1 = F[1],
+    f2 = F[2],
+    u0 = U[0],
+    u1 = U[1],
+    u2 = U[2],
+    s0 = S[0],
+    s1 = S[1],
+    s2 = S[2];
+  for (let i = 0; i < N; i++) {
+    const j = i * 5,
+      x = t[j],
+      y = t[j + 1],
+      z = t[j + 2],
+      xa = x * a,
+      yb = y * b,
+      zd = z * d,
+      X = x / a,
+      Y = y / b,
+      Z = z / d,
+      n0 = f0 * X + u0 * Y + s0 * Z,
+      n1 = f1 * X + u1 * Y + s1 * Z,
+      n2 = f2 * X + u2 * Y + s2 * Z,
+      l = 1 / (Math.sqrt(n0 * n0 + n1 * n1 + n2 * n2) || 1);
+    D[o] = c[0] + f0 * xa + u0 * yb + s0 * zd;
+    D[o + 1] = c[1] + f1 * xa + u1 * yb + s1 * zd;
+    D[o + 2] = c[2] + f2 * xa + u2 * yb + s2 * zd;
+    D[o + 3] = n0 * l;
+    D[o + 4] = n1 * l;
+    D[o + 5] = n2 * l;
+    D[o + 6] = part === 1 ? t[j + 4] : t[j + 3];
+    D[o + 7] = part === 1 ? t[j + 3] : t[j + 4];
+    D[o + 8] = part;
+    D[o + 9] = y;
+    D[o + 10] = kind;
+    D[o + 11] = seed;
+    D[o + 12] = 0;
+    D[o + 13] = 0;
+    o += STRIDE;
+  }
+  critters.n += N;
+  if (pen.need)
+    for (let i = 0; i < nu; i++)
+      for (let k = 0; k < nv; k++) {
+        const o = s + i * (nv + 1) + k,
+          p = o + nv + 1;
+        pen.idx.push(o, p, o + 1, o + 1, p, p + 1);
+      }
+}
+
+export function limb(P: Vec[], rd: number[]) {
+  const n = P.length - 1,
+    at = (t: number) => {
+      const q = clamp(t, 0, 0.9999) * n,
+        i = q | 0,
+        f = q - i,
+        g = (k: number) => P[clamp(k, 0, n)];
+      return [0, 1, 2]
+        .map((j) => {
+          const a = g(i - 1)[j],
+            b = g(i)[j],
+            c = g(i + 1)[j],
+            d = g(i + 2)[j];
+          return (
+            0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f)
+          );
+        })
+        .concat(mix(rd[i], rd[Math.min(n, i + 1)], f));
+    };
+  surface(16, 8, (u: number, v: number) => {
+    const q = at(u),
+      e = at(Math.min(1, u + 0.03)),
+      w = at(Math.max(0, u - 0.03)),
+      D = [e[0] - w[0], e[1] - w[1], e[2] - w[2]],
+      l = Math.hypot(...D) || 1;
+    let X = [-D[2] / l, 0, D[0] / l];
+    const xl = Math.hypot(...X) || 1;
+    X = X.map((v) => v / xl);
+    const Y = [
+        (D[1] / l) * X[2] - (D[2] / l) * X[1],
+        (D[2] / l) * X[0] - (D[0] / l) * X[2],
+        (D[0] / l) * X[1] - (D[1] / l) * X[0],
+      ],
+      a = v * TAU,
+      c = Math.cos(a),
+      s = Math.sin(a),
+      k = q[3] * (u > 0.985 ? 0.05 : 1),
+      N = [0, 1, 2].map((i) => X[i] * c + Y[i] * s);
+    vert(critters, q[0] + N[0] * k, q[1] + N[1] * k, q[2] + N[2] * k, ...N, u, v, 2, 0, 4, 0);
+  });
+}

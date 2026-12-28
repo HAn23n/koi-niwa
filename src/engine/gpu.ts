@@ -1,0 +1,251 @@
+/**
+ * The one place that owns GPU objects. Everything registers here as a Resource that knows how to create and destroy
+ * its handles, which gives three things: a clean shutdown, recovery after the browser drops the graphics context
+ * (all handles are recreated from data kept in memory), and a live count the tests use to catch leaks.
+ */
+export let gl!: WebGL2RenderingContext;
+
+export interface Resource {
+  create(): void;
+  destroy(): void;
+  /** Second phase, after every resource was created. Programs use it so the driver can compile in parallel. */
+  finish?(): void;
+}
+const resources = new Set<Resource>();
+let ready = false;
+
+export const gpuReady = () => ready;
+export const resourceCount = () => resources.size;
+
+export class NoWebGLError extends Error {}
+
+/** Opens the context. Throws NoWebGLError when this browser or device cannot run the pond. */
+export function openContext(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+  if (!context) throw new NoWebGLError('WebGL2 is not available');
+  gl = context;
+  enableExtensions();
+}
+
+function enableExtensions() {
+  // Asking for an extension also enables it, so this runs again after a context loss.
+  const float = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
+  if (!float && !gl.isContextLost()) throw new NoWebGLError('Float render targets are not available');
+}
+
+export function register<T extends Resource>(resource: T): T {
+  resources.add(resource);
+  if (ready) {
+    resource.create();
+    resource.finish?.();
+  }
+  return resource;
+}
+
+export function release(resource: Resource) {
+  if (resources.delete(resource) && ready) resource.destroy();
+}
+
+/**
+ * Creates every registered resource. Runs at start and again after a context loss. Shaders compile side by side in
+ * the driver where it can, and the page stays responsive while they do. Answers false if it was interrupted by
+ * `signal` or by losing the context.
+ */
+export async function createResources(signal?: AbortSignal): Promise<boolean> {
+  enableExtensions();
+  for (const r of resources) r.create();
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  if (parallel) {
+    const pending = () => programs.some((p) => !gl.getProgramParameter(p.p, parallel.COMPLETION_STATUS_KHR));
+    while (!signal?.aborted && !gl.isContextLost() && pending()) await new Promise((done) => setTimeout(done, 16));
+  }
+  if (!signal?.aborted && !gl.isContextLost()) {
+    for (const r of resources) r.finish?.();
+    ready = true;
+    return true;
+  }
+  // Interrupted: leave nothing behind.
+  for (const r of resources) r.destroy();
+  return false;
+}
+
+/** Frees every handle but keeps the registrations, so createResources can bring them back. */
+export function destroyResources() {
+  if (ready) for (const r of resources) r.destroy();
+  ready = false;
+}
+
+/** After a context loss the handles are already gone; only the flag needs clearing. */
+export function markLost() {
+  ready = false;
+}
+
+/* ----- programs ----- */
+const HEAD = `#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+`;
+
+export interface Program extends Resource {
+  p: WebGLProgram;
+  u: Record<string, WebGLUniformLocation | null>;
+}
+
+const programs: Program[] = [];
+
+export function prog(vertex: string, fragment: string): Program {
+  let shaders: WebGLShader[] = [];
+  const program: Program = {
+    p: null!,
+    u: {},
+    create() {
+      const p = (program.p = gl.createProgram()!);
+      shaders = [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, fragment],
+      ].map(([type, source]) => {
+        const shader = gl.createShader(type as number)!;
+        gl.shaderSource(shader, HEAD + source);
+        gl.compileShader(shader);
+        gl.attachShader(p, shader);
+        return shader;
+      });
+      gl.linkProgram(p);
+    },
+    finish() {
+      if (!shaders.length) return;
+      const p = program.p;
+      const failed = !gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost();
+      const log = failed
+        ? [...shaders.map((s) => gl.getShaderInfoLog(s)), gl.getProgramInfoLog(p)].filter(Boolean).join('\n')
+        : '';
+      for (const s of shaders) gl.deleteShader(s);
+      shaders = [];
+      if (failed) throw new Error(`Shader failed to build: ${log}`);
+      program.u = {};
+      const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) ?? 0;
+      for (let i = 0; i < count; i++) {
+        const name = gl.getActiveUniform(p, i)!.name;
+        program.u[name.replace('[0]', '')] = gl.getUniformLocation(p, name);
+      }
+    },
+    destroy() {
+      for (const s of shaders) gl.deleteShader(s);
+      shaders = [];
+      gl.deleteProgram(program.p);
+    },
+  };
+  programs.push(program);
+  return register(program);
+}
+
+/* ----- textures and render targets ----- */
+export function tex(
+  w: number,
+  h: number,
+  internal: number,
+  format: number,
+  type: number,
+  data: ArrayBufferView | null,
+) {
+  const t = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+export function fbo(t: WebGLTexture) {
+  const f = gl.createFramebuffer()!;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return f;
+}
+
+/** An off-screen buffer. With `samples` it draws multisampled and `resolve` copies it into the texture. */
+export interface Target {
+  t: WebGLTexture;
+  f: WebGLFramebuffer;
+  r: WebGLFramebuffer;
+  w: number;
+  h: number;
+  free(): void;
+}
+
+export function target(w: number, h: number, samples = 0): Target {
+  const t = tex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const r = fbo(t);
+  if (!samples)
+    return {
+      t,
+      r,
+      f: r,
+      w,
+      h,
+      free: () => {
+        gl.deleteTexture(t);
+        gl.deleteFramebuffer(r);
+      },
+    };
+  const n = Math.min(samples, gl.getParameter(gl.MAX_SAMPLES) ?? samples);
+  const f = gl.createFramebuffer()!;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  const buffers = (
+    [
+      [gl.RGBA8, gl.COLOR_ATTACHMENT0],
+      [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+    ] as const
+  ).map(([format, slot]) => {
+    const b = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, format, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, b);
+    return b;
+  });
+  return {
+    t,
+    r,
+    f,
+    w,
+    h,
+    free() {
+      gl.deleteTexture(t);
+      gl.deleteFramebuffer(r);
+      gl.deleteFramebuffer(f);
+      for (const b of buffers) gl.deleteRenderbuffer(b);
+    },
+  };
+}
+
+export function begin(t: Target) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, t.f);
+  gl.viewport(0, 0, t.w, t.h);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+}
+
+export function resolve(t: Target) {
+  if (t.f === t.r) return;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.f);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.r);
+  gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+}
+
+export function bindTex(p: Program, name: string, t: WebGLTexture, unit: number) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.uniform1i(p.u[name], unit);
+}
+
+/** An empty vertex array for full-screen passes, which build their triangle from gl_VertexID. */
+export const quad = register({
+  vao: null as WebGLVertexArrayObject | null,
+  create() {
+    this.vao = gl.createVertexArray();
+  },
+  destroy() {
+    gl.deleteVertexArray(this.vao);
+  },
+});
