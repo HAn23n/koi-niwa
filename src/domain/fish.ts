@@ -202,6 +202,7 @@ export function stepFish(f: Fish, dt: number) {
   f.nib = Math.max(0, f.nib - dt);
   f.x += Math.cos(f.a) * f.sp * dt;
   f.z += Math.sin(f.a) * f.sp * dt;
+  stayInWater(f, dt);
   const seg = f.L / (SPINE - 1);
   f.sx[0] = f.x;
   f.sz[0] = f.z;
@@ -217,6 +218,19 @@ export function stepFish(f: Fish, dt: number) {
     const j = SPINE - 1;
     ripple(f.sx[j], f.sz[j], 0.045, 0.0028 * (1 + f.sp * 3));
   }
+}
+
+/** Steering keeps fish off the shore; this is for the rare one that is carried into it by a hard turn. */
+function stayInWater(f: Fish, dt: number) {
+  const room = 0.03 - swimDist(f.x, f.z);
+  if (room <= 0) return;
+  const e = 0.08,
+    gx = swimDist(f.x + e, f.z) - swimDist(f.x - e, f.z),
+    gz = swimDist(f.x, f.z + e) - swimDist(f.x, f.z - e),
+    g = Math.hypot(gx, gz) || 1,
+    push = room * Math.min(1, dt * 8);
+  f.x += (gx / g) * push;
+  f.z += (gz / g) * push;
 }
 
 export function syncFry() {

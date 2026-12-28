@@ -42,7 +42,8 @@ export function PrefsTab({ onWallpaper }: { onWallpaper(id: WallpaperId): void }
 
 function GraphicsGroup() {
   const { prefs: t, off } = useMessages(),
-    custom = useApp((s) => s.settings.quality === 'custom');
+    custom = useApp((s) => s.settings.quality === 'custom'),
+    card = useApp((s) => s.card);
   return (
     <>
       <Tiles
@@ -50,6 +51,7 @@ function GraphicsGroup() {
         title={t.quality}
         options={(['auto', 'eco', 'sharp', 'custom'] as const).map((value) => ({ value, label: t.qualities[value] }))}
       />
+      {card?.integrated && navigator.userAgent.includes('Windows') && <Note>{t.integrated(card.name)}</Note>}
       {custom ? (
         <div className="fine">
           <Range setting="gScale" title={t.scale} min={0.5} max={1.5} step={0.05} />

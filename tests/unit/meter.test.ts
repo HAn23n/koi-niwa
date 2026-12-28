@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shortCardName } from '@/engine/meter';
+import { isIntegrated, shortCardName } from '@/engine/meter';
 
 it.each([
   [
@@ -12,4 +12,18 @@ it.each([
   ['Mozilla', 'Mozilla'],
 ])('shortens %s', (raw, short) => {
   expect(shortCardName(raw)).toBe(short);
+});
+
+it.each([
+  ['Intel(R) UHD Graphics', true],
+  ['Intel(R) Iris(R) Xe Graphics', true],
+  ['AMD Radeon(TM) Graphics', true],
+  ['AMD Radeon(TM) Vega 8 Graphics', true],
+  ['Intel(R) Arc(TM) A770 Graphics', false],
+  ['NVIDIA GeForce RTX 4050 Laptop GPU', false],
+  ['AMD Radeon RX 7600', false],
+  ['Apple M2', false],
+  ['Adreno (TM) 740', false],
+])('knows whether %s sits inside the processor', (card, inside) => {
+  expect(isIntegrated(card)).toBe(inside);
 });

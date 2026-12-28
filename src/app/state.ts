@@ -57,6 +57,8 @@ export interface AppState {
   veil: boolean;
   toast: Toast | null;
   stats: Stats | null;
+  /** The graphics card in use. Known once the pond has started. */
+  card: { name: string; integrated: boolean } | null;
 }
 
 export const app = createStore<AppState>({
@@ -74,6 +76,7 @@ export const app = createStore<AppState>({
   veil: false,
   toast: null,
   stats: null,
+  card: null,
 });
 
 /** Copies the live data into the store, after a load or an import. */

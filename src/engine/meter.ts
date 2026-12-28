@@ -62,6 +62,15 @@ export function shortCardName(raw: string) {
     .trim();
 }
 
+/**
+ * Whether drawing happens on the small graphics unit inside the processor. Laptops with two often hand that one to
+ * browsers, and a page cannot change it.
+ */
+export const isIntegrated = (card: string) =>
+  /\b(Intel|UHD|Iris)\b/i.test(card)
+    ? !/\bArc\b.*\b[AB]\d{3}/i.test(card)
+    : /Radeon(\(TM\)| )?( Vega \d+)? Graphics/i.test(card);
+
 export function cardName() {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   return shortCardName(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));

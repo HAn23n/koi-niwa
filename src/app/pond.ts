@@ -17,6 +17,7 @@ import { settings } from '@/domain/settings';
 import { resetSky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { createResources, destroyResources, NoWebGLError, openContext } from '@/engine/gpu';
+import { cardName, isIntegrated } from '@/engine/meter';
 import { render } from '@/engine/renderer';
 import { resize } from '@/engine/viewport';
 import { createAudio } from '@/services/audio/audio';
@@ -58,7 +59,10 @@ export function startPond(
   async function boot() {
     app.set({ status: 'loading' });
     openContext(canvas);
-    quality.auto = Math.max(isPhone() ? 1 : 0, loadTier());
+    const name = cardName(),
+      integrated = isIntegrated(name);
+    app.set({ card: { name, integrated } });
+    quality.auto = Math.max(isPhone() || integrated ? 1 : 0, loadTier());
     quality.scale = 1;
     pickGraphics(devicePixelRatio);
     resetSky();

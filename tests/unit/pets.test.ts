@@ -58,6 +58,14 @@ describe('the school', () => {
     }
     expect(outside).toBe(0);
   });
+  it('brings back a fish that a hard turn carried ashore', () => {
+    setFish(1);
+    // The narrow corner where about one school in a thousand used to lose a fish.
+    Object.assign(fish[0], { x: -3.8, z: -3.95, a: -Math.PI / 2, sp: 0.4 });
+    expect(shoreDist(fish[0].x, fish[0].z)).toBeLessThan(-0.1);
+    for (let i = 0; i < 60 * 4; i++) stepFish(fish[0], 1 / 60);
+    expect(shoreDist(fish[0].x, fish[0].z)).toBeGreaterThan(0);
+  });
   it('eats food dropped nearby and remembers it', () => {
     setFish(5);
     const fed: number[] = [],

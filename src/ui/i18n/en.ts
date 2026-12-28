@@ -216,6 +216,8 @@ export const en: Messages = {
     quality: 'Graphics',
     qualities: { auto: 'Auto', eco: 'Saver', sharp: 'Sharp', custom: 'Custom' },
     qualityNote: 'If the picture stutters, choose “Saver”. “Sharp” suits computers with a strong graphics card.',
+    integrated: (card) =>
+      `This browser draws with ${card}, which is part of the processor. If this computer also has a separate graphics card, open Windows Settings, go to System → Display → Graphics, set this browser to High performance, and restart it.`,
     scale: 'Resolution',
     scaleNote: '100% matches your screen. Higher gives smoother edges and asks much more of the graphics card.',
     msaa: 'Smooth edges',
