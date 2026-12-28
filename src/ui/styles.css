@@ -1179,3 +1179,9 @@ input[type='range']::-moz-range-thumb {
     left: 166px;
   }
 }
+/* English words are longer. At this size "Settings" fits its button in Roboto, San Francisco and Segoe. */
+@media (max-width: 430px) {
+  :lang(en) .dock button {
+    font-size: min(11.5px, 3vw);
+  }
+}

@@ -47,13 +47,13 @@ test('lowers the quality when it happens again, then offers a reload', async ({ 
   await lose(page);
   await expect(page.getByRole('heading', { name: 'The picture stopped' })).toBeVisible();
   await page.getByRole('button', { name: 'Reload' }).click();
-  await expect(page.locator('.dock')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
 });
 
 test('offers a reload when the context never comes back', async ({ page }) => {
   await openPond(page, '/?lang=en');
   await lose(page);
-  await expect(page.getByRole('heading', { name: 'The picture stopped' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'The picture stopped' })).toBeVisible();
 });
 
 test('explains itself on a browser without WebGL2', async ({ page, problems }) => {

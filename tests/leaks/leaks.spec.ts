@@ -80,7 +80,7 @@ test('stopping halfway through loading is clean too', async ({ page }) => {
 });
 
 test('hours of use stay flat: seasons, resizing, wallpapers and time', async ({ page }) => {
-  test.setTimeout(400_000);
+  test.setTimeout(20 * 60_000);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   await page.evaluate(async () => {
@@ -161,7 +161,7 @@ test('hours of use stay flat: seasons, resizing, wallpapers and time', async ({ 
 });
 
 test('music does not pile up audio nodes', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(8 * 60_000);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Performance.enable');
   await page.evaluate(async () => {

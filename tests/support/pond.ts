@@ -28,10 +28,10 @@ const spaceFrames = (gap: number) => {
   window.cancelAnimationFrame = (id) => window.clearTimeout(id);
 };
 
-export async function openPond(page: Page, path = '/', gap = 400) {
+export async function openPond(page: Page, path = '/', gap = process.env.CI ? 1200 : 400) {
   await page.addInitScript(spaceFrames, gap);
   await page.goto(path);
-  await expect(page.locator('.dock')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
 }
 
 export const dock = (page: Page, name: string) => page.locator('.dock').getByRole('button', { name, exact: true });

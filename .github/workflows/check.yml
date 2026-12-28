@@ -29,16 +29,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [e2e, visual, leaks]
+        include:
+          - { project: e2e, shard: 1/4 }
+          - { project: e2e, shard: 2/4 }
+          - { project: e2e, shard: 3/4 }
+          - { project: e2e, shard: 4/4 }
+          - { project: visual, shard: 1/1 }
+          - { project: leaks, shard: 1/1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:${{ matrix.project }}
+      - run: npm run test:${{ matrix.project }} -- --shard=${{ matrix.shard }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.project }}-results
+          name: ${{ matrix.project }}-${{ strategy.job-index }}
           path: test-results

@@ -6,16 +6,19 @@ test('opens in Thai and draws a picture', async ({ page }) => {
   await expect(page).toHaveTitle('บ่อปลาคาร์ป');
   await expect(page.locator('html')).toHaveAttribute('lang', 'th');
   await expect(dock(page, 'ฉาก')).toBeVisible();
-  const colors = await page.evaluate(async () => {
-    const image = await createImageBitmap(document.querySelector('canvas')!);
-    const c = new OffscreenCanvas(32, 18),
-      x = c.getContext('2d')!;
+  // From a screenshot: a WebGL canvas read between frames is empty.
+  const png = (await page.locator('canvas').screenshot()).toString('base64');
+  const colors = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const x = Object.assign(document.createElement('canvas'), { width: 32, height: 18 }).getContext('2d')!;
     x.drawImage(image, 0, 0, 32, 18);
     const d = x.getImageData(0, 0, 32, 18).data,
       seen = new Set<number>();
     for (let i = 0; i < d.length; i += 4) seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
     return seen.size;
-  });
+  }, png);
   expect(colors).toBeGreaterThan(40);
 });
 
@@ -36,6 +39,8 @@ test('a link can choose the language', async ({ page }) => {
 
 for (const [lang, size] of [
   ['th', [390, 844]],
+  ['th', [360, 740]],
+  ['en', [360, 740]],
   ['en', [390, 844]],
   ['th', [844, 390]],
   ['en', [844, 390]],
@@ -44,7 +49,8 @@ for (const [lang, size] of [
 ] as const) {
   test(`every panel fits at ${size.join('x')} in ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width: size[0], height: size[1] });
-    await openPond(page, `/?lang=${lang}`);
+    // The layout is what matters here, so the pond hardly needs to draw.
+    await openPond(page, `/?lang=${lang}`, 3000);
     const buttons = page.locator('.dock button, #dock-book');
     for (let i = 0; i < (await buttons.count()); i++) {
       await buttons.nth(i).click();
@@ -126,14 +132,15 @@ test('works through every season, view and weather', async ({ page }) => {
 });
 
 test('feeds the fish where the water is tapped', async ({ page }) => {
-  await openPond(page);
+  await page.setViewportSize({ width: 480, height: 270 });
+  await openPond(page, '/', 50);
   const eaten = async () =>
     ((await readSave(page))?.pets ?? []).reduce((n: number, p: { meals: number }) => n + p.meals, 0);
   await expect(async () => {
-    await page.locator('canvas').click({ position: { x: 380, y: 330 } });
+    await page.locator('canvas').click({ position: { x: 190, y: 165 } });
     await page.waitForTimeout(2500);
     expect(await eaten()).toBeGreaterThan(0);
-  }).toPass({ timeout: 90_000 });
+  }).toPass({ timeout: 200_000 });
 });
 
 test('moves everything to another device through a file', async ({ page }) => {
@@ -204,7 +211,7 @@ test('makes a wallpaper of the exact size', async ({ page }) => {
   await openPond(page, '/?lang=en');
   await dock(page, 'Settings').click();
   await page.getByRole('button', { name: /^Phone/ }).click();
-  await expect(page.getByText('1290 × 2796 pixels')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText('1290 × 2796 pixels')).toBeVisible({ timeout: 200_000 });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save picture' }).click();
   const png = await readFile(await (await download).path());
@@ -264,7 +271,7 @@ test('the breathing exercise clears the screen and can be ended', async ({ page 
   await page.getByRole('button', { name: 'Start 3 minutes of calm' }).click();
   await expect(page.getByText('Relax your shoulders')).toBeVisible();
   await expect(page.locator('.dock')).toBeHidden();
-  await expect(page.getByText('Breathe in')).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText('Breathe in')).toBeVisible({ timeout: 200_000 });
   await page.getByRole('button', { name: 'End' }).click();
   await expect(page.locator('.dock')).toBeVisible();
 });

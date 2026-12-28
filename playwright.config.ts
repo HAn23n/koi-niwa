@@ -7,13 +7,18 @@ const BUILT = 'http://localhost:4173';
 /** The dev server, for tests that reach into single modules. */
 const DEV = 'http://localhost:5173';
 
+const CI = !!process.env.CI;
+
 export default defineConfig({
-  timeout: 120_000,
-  expect: { timeout: 20_000 },
+  // Shared CI machines draw several times slower than a laptop.
+  timeout: CI ? 360_000 : 120_000,
+  expect: { timeout: CI ? 60_000 : 20_000 },
+  // One at a time, because each test needs the whole processor. Shards may still split a file.
   workers: 1,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  fullyParallel: true,
+  forbidOnly: CI,
+  retries: CI ? 1 : 0,
+  reporter: CI ? [['github'], ['list']] : 'list',
   use: {
     viewport: { width: 960, height: 540 },
     trace: 'retain-on-failure',
@@ -29,8 +34,8 @@ export default defineConfig({
     {
       command: 'npm run build && npx vite preview --port 4173 --strictPort',
       url: BUILT,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: !CI,
     },
-    { command: 'npx vite --port 5173 --strictPort', url: DEV, reuseExistingServer: !process.env.CI },
+    { command: 'npx vite --port 5173 --strictPort', url: DEV, reuseExistingServer: !CI },
   ],
 });
