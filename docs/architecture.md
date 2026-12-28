@@ -72,7 +72,11 @@ One record in localStorage, `koi-niwa`, with a `version`. The same record is the
 
 ## Music from Spotify
 
-A pasted link is reduced to a kind and an id (`domain/musicLink.ts`) and opened in Spotify's own player, an iframe in `ui/components/LinkPlayer.tsx`. None of its scripts run on our page, and nothing is requested before a link is opened. The player cannot be paused or turned down from outside, so switching the sound off removes it. The two header files allow `open.spotify.com` in `frame-src`.
+There are two ways, and both keep the garden's own music silent through `makeRoom` in `app/spotify.ts`.
+
+**The listener's own Spotify.** `services/spotify.ts` signs in with OAuth and PKCE, without a server or a secret, and works as a remote control: the music comes out of the listener's Spotify app. The keys are in localStorage under `koi-niwa-spotify`, outside the saved record, so an exported file never contains them. `app/spotify.ts` asks every few seconds what is playing, only while the radio is tuned to it and the page is in view. The Client ID is `VITE_SPOTIFY_CLIENT_ID` in `.env`; without one the button is not shown. Spotify's Personal tier allows the owner and five more people, added by hand in its dashboard, and controlling music needs Premium.
+
+**A link, for everyone else.** A pasted link is reduced to a kind and an id (`domain/musicLink.ts`) and opened in Spotify's own player, an iframe in `ui/components/LinkPlayer.tsx`. None of Spotify's scripts run on our page, and nothing is requested before a link is opened. The player cannot be paused or turned down from outside, so switching the sound off removes it. The two header files list every Spotify address that is used.
 
 ## How to add…
 

@@ -35,6 +35,8 @@ export default defineConfig({
       command: 'npm run build && npx vite preview --port 4173 --strictPort',
       url: BUILT,
       reuseExistingServer: !CI,
+      // A made-up registration: the tests answer in Spotify's place.
+      env: { VITE_SPOTIFY_CLIENT_ID: 'test-client' },
     },
     { command: 'npx vite --port 5173 --strictPort', url: DEV, reuseExistingServer: !CI },
   ],

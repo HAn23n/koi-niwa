@@ -6,7 +6,7 @@ An interactive koi pond for the browser. WebGL2 without a 3D library, TypeScript
 
 - Reply in Thai. Code, comments and commit messages are in English.
 - The site is public and just for fun. Thai is the default language, English the second; every visible text needs both (`src/ui/i18n`).
-- Player data stays on the device. No accounts, no server.
+- Player data stays on the device. No accounts, no server. Signing in to Spotify is the one exception, and its keys stay on the device too.
 - Ask before adding a runtime dependency. There are only two: react and react-dom.
 
 ## Commands

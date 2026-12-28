@@ -32,6 +32,7 @@ import { runLiveWeather } from './liveWeather';
 import { createLoop, type Loop } from './loop';
 import { guardContext } from './recovery';
 import { session } from './session';
+import { runSpotify } from './spotify';
 import { app } from './state';
 
 /** Lets the browser paint before the next piece of work. */
@@ -107,6 +108,7 @@ export function startPond(
     });
     session.audio = audio;
     session.refreshWeather = runLiveWeather(signal);
+    runSpotify(signal);
     cleanups.push(() => audio.dispose());
 
     // Sound was on last time: browsers allow it again only after the first touch.

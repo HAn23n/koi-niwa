@@ -24,8 +24,11 @@ export interface Audio {
   /** Unlocks audio from a tap, so a bell can ring later. */
   prime(): void;
   bell(): void;
-  /** Silences the garden's own music while a player from elsewhere is open. Nature goes on. */
-  useGuest(on: boolean): void;
+  /**
+   * Silences the garden's own music while other music has its place. Nature goes on. When that music comes from
+   * another app, an iPhone has to be told to let both sound at once.
+   */
+  useGuest(on: boolean, otherApp: boolean): void;
   dispose(): void;
 }
 
@@ -155,8 +158,10 @@ export function createAudio(onChange: (playing: boolean) => void): Audio {
         sleepAfter(11500);
       });
     },
-    useGuest(on) {
+    useGuest(on, otherApp) {
       guest = on;
+      const audioSession = (navigator as { audioSession?: { type: string } }).audioSession;
+      if (audioSession) audioSession.type = otherApp ? 'ambient' : 'auto';
       sync();
     },
     dispose() {

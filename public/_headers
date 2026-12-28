@@ -5,7 +5,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://api.open-meteo.com; frame-src https://open.spotify.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' blob: data: https://i.scdn.co; media-src 'self' blob:; connect-src 'self' https://api.open-meteo.com https://accounts.spotify.com https://api.spotify.com; frame-src https://open.spotify.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'
 
 # File names carry a hash of their content, so they can be kept for a year.
 /assets/*

@@ -902,14 +902,139 @@ input[type='range']::-moz-range-thumb {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 /* Below the player, never over it */
-.player button {
-  width: 44px;
+.player-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+.player-keys > * {
+  min-width: 44px;
   height: 44px;
-  margin: 6px 0 0 auto;
   border-radius: 14px;
   display: grid;
   place-items: center;
   background: var(--pane);
+}
+.player a {
+  padding: 0 15px;
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+/* The listener's own Spotify */
+.player.card {
+  width: 360px;
+  box-sizing: border-box;
+  padding: 14px 14px 8px;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(#2e2e2e, #161616);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.card-top {
+  display: flex;
+  gap: 13px;
+}
+.card img {
+  flex: none;
+  border-radius: 4px;
+  object-fit: contain;
+}
+.card-text {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.card-text > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.card-text b {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.card-text span {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #c4c4c4;
+}
+.card .mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: #fff;
+}
+.card p {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #ffd9a0;
+}
+.card-bar {
+  height: 4px;
+  margin-top: 13px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.24);
+}
+.card-bar i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left;
+  transition: transform 0.6s linear;
+}
+.card-keys {
+  display: flex;
+  align-items: center;
+  margin-top: 5px;
+}
+.card-keys > * {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.card-keys a {
+  flex: 1;
+  width: auto;
+  padding: 0;
+  justify-content: start;
+  color: #fff;
+}
+.card-keys .go {
+  margin: 0 4px;
+  border-radius: 50%;
+  color: #161616;
+  background: #fff;
+}
+.card-close {
+  margin-left: 6px;
+}
+.connect {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 2px;
+  padding: 6px 16px;
+  border-radius: 24px;
+  font-weight: 600;
+  color: #121212;
+  background: #fff;
+}
+.link {
+  margin-top: 10px;
+}
+.knob.fixed i {
+  opacity: 0.45;
+}
+.knob.fixed input {
+  cursor: default;
 }
 /* The music goes on unseen. */
 .player[inert] {

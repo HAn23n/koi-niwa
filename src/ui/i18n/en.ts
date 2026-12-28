@@ -188,6 +188,27 @@ export const en: Messages = {
     linkNote:
       'Copy the link from the share button of a song or playlist. Spotify may play only a short preview unless this browser is signed in. Opening a link connects your browser to Spotify.',
     badLink: 'That link cannot be read. Use the full link of a song or playlist from Spotify.',
+    openSpotify: 'Open Spotify',
+    connect: 'Connect my Spotify',
+    connectNote:
+      'The radio becomes a remote control for your Spotify app, with full songs. It needs Spotify Premium and a place on the garden owner’s list. Everyone else can paste a link below.',
+    disconnect: 'Disconnect Spotify',
+    tuneIn: 'Listen to my Spotify',
+    leave: 'Back to the garden’s music',
+    silent: 'Nothing is playing',
+    silentNote: 'Start a song in the Spotify app or paste a link',
+    onDevice: 'On device',
+    linkPlays: 'Paste a song or playlist link and it plays in your Spotify app.',
+    problems: {
+      denied: 'Not connected: Spotify was not given permission.',
+      lost: 'Signing in did not work. Connect again and finish in the same browser.',
+      notAllowed: 'This account is not on the list yet. The garden’s owner has to add it first.',
+      premium: 'Controlling the music from here needs Spotify Premium.',
+      noDevice: 'No open Spotify app was found. Open it, play a song for a moment, then come back to the garden.',
+      expired: 'Spotify has signed you out. Please connect again.',
+      refused: 'Spotify did not accept that.',
+      offline: 'Spotify cannot be reached right now. Trying again by itself.',
+    },
     fromLink: 'Music from Spotify',
     fromNote: 'Play and change the volume in its player',
     tracks: {

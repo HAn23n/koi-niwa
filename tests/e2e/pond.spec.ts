@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dock, expect, openPond, readSave, test } from '../support/pond';
@@ -314,8 +315,8 @@ test('the book opens where something is new and turns its pages', async ({ page 
   expect((await readSave(page)).book).toHaveProperty('boat');
 });
 
-test('plays a Spotify link in its own player, as far as the published site allows', async ({ page }) => {
-  // The rules the site is published with. A forbidden frame logs an error, which fails the test.
+/** Serves the page with the rules it is published with. Whatever they forbid logs an error, which fails the test. */
+async function publishedRules(page: Page) {
   const policy = /Content-Security-Policy: (.*)/.exec(readFileSync('public/_headers', 'utf8'))![1].trim();
   await page.route(
     (url) => url.pathname === '/' && url.hostname === 'localhost',
@@ -324,6 +325,10 @@ test('plays a Spotify link in its own player, as far as the published site allow
       await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } });
     },
   );
+}
+
+test('plays a Spotify link in its own player, as far as the published site allows', async ({ page }) => {
+  await publishedRules(page);
   const asked: string[] = [];
   await page.route(/spotify/, (route) => {
     asked.push(route.request().url());
@@ -343,6 +348,7 @@ test('plays a Spotify link in its own player, as far as the published site allow
   await open('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC');
   await expect(page.locator('.player iframe')).toHaveAttribute('src', /spotify\.com\/embed\/track/);
   await expect(page.frameLocator('.player iframe').getByText('player')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'เปิดใน Spotify' })).toHaveAttribute('href', /spotify\.com\/track\//);
 
   // Turning the sound off silences it, and tuning the radio goes back to the garden's own music.
   await page.locator('.sound-button').click();
@@ -357,4 +363,89 @@ test('plays a Spotify link in its own player, as far as the published site allow
   await page.getByRole('button', { name: 'เพลงถัดไป' }).click();
   await expect(page.locator('.player')).toHaveCount(0);
   await expect(page.locator('.sound-button')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('signs in to Spotify and becomes its remote control', async ({ page }) => {
+  await publishedRules(page);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const orders: string[] = [];
+  let playing = false;
+  await page.route('https://accounts.spotify.com/authorize?*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<script>location.replace('${asked.get('redirect_uri')}?code=abc&state=${asked.get('state')}')</script>`,
+    });
+  });
+  await page.route('https://accounts.spotify.com/api/token', (route) =>
+    route.fulfill({ headers: cors, json: { access_token: 'a', refresh_token: 'r', expires_in: 3600 } }),
+  );
+  await page.route('https://i.scdn.co/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#4a7"/></svg>',
+    }),
+  );
+  await page.route('https://api.spotify.com/**', (route) => {
+    const request = route.request(),
+      what = `${request.method()} ${new URL(request.url()).pathname.replace('/v1/me/player', '')}`;
+    if (what !== 'GET ') {
+      orders.push(what);
+      playing = /play|next/.test(what);
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    return route.fulfill({
+      headers: cors,
+      json: {
+        is_playing: playing,
+        progress_ms: 60_000,
+        device: { volume_percent: 50, supports_volume: false },
+        item: {
+          name: orders.includes('POST /next') ? 'Second song' : 'First song',
+          duration_ms: 200_000,
+          artists: [{ name: 'Someone' }],
+          album: { images: [{ url: 'https://i.scdn.co/image/x', width: 300 }] },
+          external_urls: { spotify: 'https://open.spotify.com/track/x' },
+        },
+      },
+    });
+  });
+  await openPond(page);
+  await dock(page, 'เสียง').click();
+  await page.getByRole('button', { name: 'เชื่อมกับ Spotify ของฉัน' }).click();
+
+  // Back from Spotify, with nothing left in the address.
+  const card = page.locator('.player.card');
+  await expect(card.getByText('First song')).toBeVisible({ timeout: 120_000 });
+  expect(new URL(page.url()).search).toBe('');
+  await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 300);
+  await card.getByRole('button', { name: 'เล่น', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'หยุด', exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'เพลงถัดไป' }).click();
+  await expect(card.getByText('Second song')).toBeVisible();
+  expect(orders).toEqual(['PUT /play', 'POST /next']);
+
+  // The radio works the same music, and its music knob is out of use on a phone's Spotify.
+  if (!(await page.locator('.radio').isVisible())) await dock(page, 'เสียง').click();
+  await expect(page.locator('.now b')).toHaveText('Second song');
+  await expect(page.getByRole('slider', { name: 'ดนตรี', exact: true })).toBeDisabled();
+  await page.locator('.ctl .play').click();
+  await expect.poll(() => orders.at(-1)).toBe('PUT /pause');
+
+  // Back to the garden's music, also on the next visit, and to Spotify again.
+  await card.getByRole('button', { name: 'กลับไปฟังเพลงในสวน' }).click();
+  await expect(card).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
+  await expect(card).toHaveCount(0);
+  await dock(page, 'เสียง').click();
+  await page.getByRole('button', { name: 'ฟังจาก Spotify ของฉัน' }).click();
+  await expect(card.getByText('Second song')).toBeVisible();
+
+  // The keys are not part of the saved record.
+  expect(JSON.stringify(await readSave(page))).not.toMatch(/access|refresh/);
+  await page.getByRole('button', { name: 'เลิกเชื่อม Spotify' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'เชื่อมกับ Spotify ของฉัน' })).toBeVisible();
 });

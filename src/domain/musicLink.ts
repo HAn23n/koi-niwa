@@ -22,5 +22,9 @@ export function parseMusicLink(text: string): MusicLink | null {
   return found ? { kind: found[1], id: found[2] } : null;
 }
 
+/** The page of the music itself. On a phone with Spotify installed it opens the app. */
+export const musicUrl = ({ kind, id }: MusicLink) => `https://open.spotify.com/${kind}/${id}`;
+/** How Spotify itself names it. */
+export const musicUri = ({ kind, id }: MusicLink) => `spotify:${kind}:${id}`;
 /** The address of Spotify's own player. */
 export const playerUrl = ({ kind, id }: MusicLink) => `https://open.spotify.com/embed/${kind}/${id}`;

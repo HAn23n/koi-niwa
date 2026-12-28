@@ -69,6 +69,8 @@ export interface Settings {
   track: TrackId | 'auto';
   /** The last Spotify link, kept for next time. */
   musicLink: string;
+  /** The radio was last tuned to the listener's own Spotify. */
+  spotify: boolean;
   volM: number;
   volN: number;
   sound: boolean;
@@ -142,6 +144,7 @@ export const DEFAULTS: Settings = {
   frog: true,
   track: 'auto',
   musicLink: '',
+  spotify: false,
   volM: 0.8,
   volN: 0.8,
   sound: false,

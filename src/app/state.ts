@@ -7,6 +7,7 @@ import type { BreathPhase } from '@/domain/breath';
 import type { MusicLink } from '@/domain/musicLink';
 import { type Pet, pets } from '@/domain/pets';
 import { type Settings, settings } from '@/domain/settings';
+import type { NowPlaying, SpotifyProblem } from '@/services/spotify';
 import { createStore } from './createStore';
 
 export type Status =
@@ -41,6 +42,16 @@ export interface Stats {
   card: string;
 }
 
+export interface SpotifyState {
+  /** This copy of the site is registered with Spotify. */
+  available: boolean;
+  connected: boolean;
+  /** The radio plays Spotify instead of the garden's music. */
+  tuned: boolean;
+  now: NowPlaying | null;
+  problem: SpotifyProblem | null;
+}
+
 export interface AppState {
   status: Status;
   /** How far the first load has come, 0..1. */
@@ -55,6 +66,8 @@ export interface AppState {
   playing: boolean;
   /** Music from elsewhere that plays instead of the garden's own. */
   link: MusicLink | null;
+  /** The listener's own Spotify. */
+  spotify: SpotifyState;
   /** Evening or night, when lanterns glow. */
   dark: boolean;
   live: LiveWeather;
@@ -77,6 +90,7 @@ export const app = createStore<AppState>({
   hidden: false,
   playing: false,
   link: null,
+  spotify: { available: false, connected: false, tuned: false, now: null, problem: null },
   dark: false,
   live: { state: 'loading' },
   breath: null,

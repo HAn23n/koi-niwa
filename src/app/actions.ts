@@ -17,6 +17,7 @@ import { deliver } from '@/services/download';
 import { exportSave, importSave, saveSoon } from '@/services/storage';
 import { applySettings } from './applySettings';
 import { session } from './session';
+import { leaveSpotify, makeRoom, playLink, toggleSpotify } from './spotify';
 import { app, publishAll, type TabId } from './state';
 
 /** Fine-tuning starts from what is on screen, unless the player has tuned before. */
@@ -58,26 +59,38 @@ export function openTab(tab: TabId) {
 export const closeTab = () => app.set({ tab: null });
 export const bookRead = () => app.set({ bookNew: [] });
 
-export const toggleSound = () => session.audio?.toggle();
+export function toggleSound() {
+  const { playing, spotify } = app.get();
+  // Silence means silence, wherever the music comes from.
+  if (playing && spotify.tuned && spotify.now?.playing) toggleSpotify();
+  session.audio?.toggle();
+}
 export function pickTrack(track: TrackId | 'auto') {
   closeLink();
+  leaveSpotify();
   changeSettings({ track });
   if (!app.get().playing) toggleSound();
 }
 
-/** Plays a Spotify link instead of the garden's music. False when the link cannot be read. */
+/**
+ * Plays a Spotify link instead of the garden's music: in the listener's own Spotify when that is connected, otherwise
+ * in a player on the page. False when the link cannot be read.
+ */
 export function openLink(text: string) {
   const link = parseMusicLink(text);
   if (!link) return false;
-  app.set({ link });
-  session.audio?.useGuest(true);
   changeSettings({ musicLink: text.trim() });
+  if (app.get().spotify.connected) playLink(link);
+  else {
+    app.set({ link });
+    makeRoom();
+  }
   if (!app.get().playing) toggleSound();
   return true;
 }
 export function closeLink() {
   app.set({ link: null });
-  session.audio?.useGuest(false);
+  makeRoom();
 }
 
 export const callBird = birdCall;

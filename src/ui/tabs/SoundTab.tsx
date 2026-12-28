@@ -1,5 +1,13 @@
 import { type CSSProperties, type FormEvent, useState } from 'react';
 import { changeSettings, closeLink, closeTab, openLink, pickTrack, toggleSound } from '@/app/actions';
+import {
+  connectSpotify,
+  disconnectSpotify,
+  setSpotifyVolume,
+  skipSpotify,
+  toggleSpotify,
+  tuneToSpotify,
+} from '@/app/spotify';
 import { currentTrack, TRACKS } from '@/domain/tracks';
 import { Chip, Group, Label, Note } from '../components/controls';
 import { Icon } from '../components/Icon';
@@ -16,22 +24,35 @@ export function SoundTab() {
     <>
       <Radio />
       <Note>{t.natureNote}</Note>
-      <LinkForm />
+      <MySpotify />
     </>
   );
 }
 
-/** A wooden radio: the needle picks the music, one knob is for the music and one for the sounds of the garden. */
+/**
+ * A wooden radio: the needle picks the music, one knob is for the music and one for the sounds of the garden. Tuned to
+ * the listener's Spotify, its buttons work that instead.
+ */
 function Radio() {
   const { sound: t } = useMessages(),
-    playing = useApp((s) => s.playing),
+    sounding = useApp((s) => s.playing),
+    spotify = useApp((s) => s.spotify),
     link = useApp((s) => s.link),
     settings = useApp((s) => s.settings);
-  const [title, about] = link ? [t.fromLink, t.fromNote] : t.tracks[currentTrack(settings)],
+  const { tuned, now } = spotify,
+    playing = tuned ? !!now?.playing : sounding;
+  const [title, about] = tuned
+      ? now
+        ? [now.title, now.by]
+        : [t.silent, t.silentNote]
+      : link
+        ? [t.fromLink, t.fromNote]
+        : t.tracks[currentTrack(settings)],
     stop = STOPS.findIndex((s) => s.id === settings.track),
     name = (i: number) => (STOPS[i].id === 'auto' ? t.bySeason : t.tracks[STOPS[i].id][0]);
   // From what is heard, so that leaving "by season" never lands on the same music again.
   const step = (by: number) => {
+    if (tuned) return skipSpotify(by);
     const heard = TRACKS.findIndex((s) => s.id === currentTrack(settings));
     pickTrack(TRACKS[(heard + by + TRACKS.length) % TRACKS.length].id);
   };
@@ -46,7 +67,7 @@ function Radio() {
           <b>{title}</b>
           <span>{about}</span>
         </div>
-        <div className={link ? 'scale idle' : 'scale'} style={vars({ '--at': stop / (STOPS.length - 1) })}>
+        <div className={link || tuned ? 'scale idle' : 'scale'} style={vars({ '--at': stop / (STOPS.length - 1) })}>
           <input
             type="range"
             min={0}
@@ -68,40 +89,55 @@ function Radio() {
         </div>
       </div>
       <div className="knobs">
-        <Knob setting="volM" title={t.music} />
+        {tuned ? (
+          <Knob title={t.music} value={now?.volume ?? null} onChange={setSpotifyVolume} />
+        ) : (
+          <Knob title={t.music} value={settings.volM} onChange={(volM) => changeSettings({ volM })} />
+        )}
         <div className="ctl">
           <button type="button" aria-label={t.previous} onClick={() => step(-1)}>
             <Icon name="previous" />
           </button>
-          <button type="button" className="play" aria-label={playing ? t.stop : t.play} onClick={toggleSound}>
+          <button
+            type="button"
+            className="play"
+            aria-label={playing ? t.stop : t.play}
+            onClick={tuned ? toggleSpotify : toggleSound}
+          >
             <Icon name={playing ? 'pause' : 'play'} />
           </button>
           <button type="button" aria-label={t.next} onClick={() => step(1)}>
             <Icon name="next" />
           </button>
         </div>
-        <Knob setting="volN" title={t.nature} />
+        <Knob title={t.nature} value={settings.volN} onChange={(volN) => changeSettings({ volN })} />
       </div>
     </div>
   );
 }
 
 /** A brass knob. Underneath it is an ordinary slider, so it can be dragged sideways or moved with the arrow keys. */
-function Knob({ setting, title }: { setting: 'volM' | 'volN'; title: string }) {
-  const value = useApp((s) => s.settings[setting]),
-    { off } = useMessages(),
-    text = value < 0.01 ? off : `${Math.round(value * 100)}%`;
+interface KnobProps {
+  title: string;
+  /** Null when it can only be changed on the device that plays. */
+  value: number | null;
+  onChange(value: number): void;
+}
+function Knob({ title, value, onChange }: KnobProps) {
+  const { off, sound: t } = useMessages(),
+    text = value === null ? t.onDevice : value < 0.01 ? off : `${Math.round(value * 100)}%`;
   return (
-    <div className="knob" style={vars({ '--v': value })}>
+    <div className={value === null ? 'knob fixed' : 'knob'} style={vars({ '--v': value ?? 0.5 })}>
       <input
         type="range"
         min={0}
         max={1}
         step={0.05}
-        value={value}
+        value={value ?? 0.5}
+        disabled={value === null}
         aria-label={title}
         aria-valuetext={text}
-        onChange={(e) => changeSettings({ [setting]: Number(e.target.value) })}
+        onChange={(e) => onChange(Number(e.target.value))}
       />
       <i />
       <b>{title}</b>
@@ -156,8 +192,39 @@ const Lattice = () => (
   </svg>
 );
 
-/** Music from elsewhere, by its link. */
-function LinkForm() {
+/** Music from the listener's Spotify, or a link for its player. */
+function MySpotify() {
+  const { sound: t } = useMessages(),
+    { available, connected, tuned, problem } = useApp((s) => s.spotify);
+  return (
+    <Group>
+      <Label title={t.mine} />
+      {connected ? (
+        <div className="chips">
+          {!tuned && <Chip onClick={tuneToSpotify}>{t.tuneIn}</Chip>}
+          <Chip onClick={disconnectSpotify}>{t.disconnect}</Chip>
+        </div>
+      ) : (
+        available && (
+          <>
+            <button type="button" className="connect" onClick={connectSpotify}>
+              {t.connect}
+            </button>
+            <Note>{t.connectNote}</Note>
+          </>
+        )
+      )}
+      {problem && !tuned && (
+        <p className="note warn" role="status">
+          {t.problems[problem]}
+        </p>
+      )}
+      <LinkForm connected={connected} />
+    </Group>
+  );
+}
+
+function LinkForm({ connected }: { connected: boolean }) {
   const { sound: t } = useMessages(),
     last = useApp((s) => s.settings.musicLink),
     open = useApp((s) => s.link !== null),
@@ -170,8 +237,7 @@ function LinkForm() {
     else if (innerWidth <= 760) closeTab();
   };
   return (
-    <Group>
-      <Label title={t.mine} />
+    <>
       <form className="link" onSubmit={submit} noValidate>
         <input
           type="text"
@@ -190,9 +256,9 @@ function LinkForm() {
         <button type="submit">{t.open}</button>
       </form>
       <p id="link-note" className={bad ? 'note warn' : 'note'} aria-live="polite">
-        {bad ? t.badLink : t.linkNote}
+        {bad ? t.badLink : connected ? t.linkPlays : t.linkNote}
       </p>
       {open && <Chip onClick={closeLink}>{t.closeLink}</Chip>}
-    </Group>
+    </>
   );
 }
