@@ -74,7 +74,7 @@ export function stepBird(dt: number) {
   if (b.st === 'sit') {
     b.t -= dt;
     b.p = birdPerch();
-    b.pit = 0.55 + 0.05 * Math.sin(world.time * 3);
+    b.pit = 0.78 + 0.05 * Math.sin(world.time * 3);
     b.yaw += wrapAngle((b.look ?? 1.4) - b.yaw) * dt * 5;
     if (Math.random() < dt * 0.7) b.look = 1.5 + rand(-0.9, 0.9);
     if (b.t < 0) {

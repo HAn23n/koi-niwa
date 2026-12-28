@@ -60,6 +60,8 @@ export function staticMesh(maxVertices: number, build: (g: Geometry, idx: number
   const g: Geometry = { d: new Float32Array(maxVertices * STRIDE), n: 0 },
     idx: number[] = [];
   build(g, idx);
+  const room = g.d.length / STRIDE;
+  if (g.n > room) throw new Error(`A mesh needs room for ${g.n} vertices, not ${room}`);
   return makeMesh({ d: g.d.slice(0, g.n * STRIDE), n: g.n }, new Uint32Array(idx), 'STATIC_DRAW');
 }
 

@@ -14,6 +14,10 @@ let timer: TimerExtension | null = null,
 
 register({
   create() {
+    // After a lost context the old queries are gone with it.
+    waiting = [];
+    running = false;
+    last = null;
     timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExtension | null;
   },
   destroy() {

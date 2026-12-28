@@ -15,15 +15,16 @@ npm install
 npm run dev
 ```
 
-| คำสั่ง                              | ใช้ทำอะไร                                        |
-| --------------------------------- | ----------------------------------------------- |
-| `npm run dev`                     | เปิดเว็บระหว่างแก้โค้ด                               |
-| `npm run build`                   | ตรวจ type แล้วสร้างไฟล์สำหรับขึ้นเว็บใน `dist/`        |
-| `npm run lint` / `npm run format` | ตรวจกฎของโค้ด / จัดรูปแบบโค้ด                       |
-| `npm test`                        | ทดสอบกฎของบ่อ การบันทึกข้อมูล อากาศ และคำแปล         |
-| `npm run test:e2e`                | เปิดเว็บที่ build แล้วลองใช้จริงทุกเมนู รวมถึงตอนการ์ดจอล่ม |
-| `npm run test:visual`             | เทียบภาพ 16 ฉากกับภาพต้นแบบ                        |
-| `npm run test:leaks`              | หา memory leak ทั้งในหน่วยความจำ การ์ดจอ และเสียง    |
+| คำสั่ง                                 | ใช้ทำอะไร                                        |
+| ------------------------------------ | ----------------------------------------------- |
+| `npm run dev`                        | เปิดเว็บระหว่างแก้โค้ด                               |
+| `npm run build`                      | ตรวจ type แล้วสร้างไฟล์สำหรับขึ้นเว็บใน `dist/`        |
+| `npm run lint` / `npm run format`    | ตรวจกฎของโค้ด / จัดรูปแบบโค้ด                       |
+| `npm test`                           | ทดสอบกฎของบ่อ การบันทึกข้อมูล อากาศ และคำแปล         |
+| `npm run test:e2e`                   | เปิดเว็บที่ build แล้วลองใช้จริงทุกเมนู รวมถึงตอนการ์ดจอล่ม |
+| `npm run test:visual`                | เทียบภาพ 16 ฉากกับภาพต้นแบบ                        |
+| `npm run test:leaks`                 | หา memory leak ทั้งในหน่วยความจำ การ์ดจอ และเสียง    |
+| `npm run dev` แล้วเปิด `/tests/bench/` | วัดความลื่นและเวลาที่การ์ดจอใช้ในแต่ละขั้น                |
 
 ครั้งแรกที่รันชุดทดสอบในเบราว์เซอร์ ให้สั่ง `npx playwright install chromium` ก่อน
 
@@ -46,7 +47,7 @@ src/
 ├─ services/   เสียง การบันทึกข้อมูล อากาศจริง วอลเปเปอร์
 ├─ ui/         เมนูและหน้าจอ (React) พร้อมคำแปล
 └─ shared/     คณิตศาสตร์ที่ใช้ร่วมกัน
-tests/         unit, e2e, visual, leaks
+tests/         unit, e2e, visual, leaks, bench
 ```
 
 รายละเอียดการออกแบบและวิธีเพิ่มฤดู เพลง หรือภาษา อยู่ใน [docs/architecture.md](docs/architecture.md)
@@ -69,6 +70,7 @@ npm run dev
 ```
 
 - **Checks:** `npm run lint`, `npm test`, `npm run test:e2e`, `npm run test:visual`, `npm run test:leaks`. Run `npx playwright install chromium` once before the browser tests.
+- **Performance:** `npm run dev`, then open `/tests/bench/`.
 - **Deploy to Cloudflare:** create a Workers project from this repository with build command `npm run build` and deploy command `npx wrangler deploy`. Vercel works too; its settings are in `vercel.json`.
 - **Link previews:** set `VITE_SITE_URL` to the public address when building.
 - **Open in English:** add `?lang=en` to the address.

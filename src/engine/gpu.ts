@@ -127,6 +127,8 @@ export function prog(vertex: string, fragment: string): Program {
         const name = gl.getActiveUniform(p, i)!.name;
         program.u[name.replace('[0]', '')] = gl.getUniformLocation(p, name);
       }
+      // No program has more than one block, so all of them can use the same slot.
+      if (gl.getProgramParameter(p, gl.ACTIVE_UNIFORM_BLOCKS)) gl.uniformBlockBinding(p, 0, 0);
     },
     destroy() {
       for (const s of shaders) gl.deleteShader(s);
@@ -136,6 +138,29 @@ export function prog(vertex: string, fragment: string): Program {
   };
   programs.push(program);
   return register(program);
+}
+
+/** Numbers for a whole crowd at once, for a program with one uniform block. */
+export function uniformBlock(floats: number) {
+  let buffer: WebGLBuffer | null = null;
+  return register({
+    create() {
+      buffer = gl.createBuffer();
+      gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+      gl.bufferData(gl.UNIFORM_BUFFER, floats * 4, gl.DYNAMIC_DRAW);
+    },
+    destroy() {
+      gl.deleteBuffer(buffer);
+      buffer = null;
+    },
+    fill(data: Float32Array, count = data.length) {
+      gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data, 0, count);
+    },
+    bind() {
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
+    },
+  });
 }
 
 /* ----- textures and render targets ----- */

@@ -73,6 +73,21 @@ float fbm(vec2 p) {
 }
 `;
 
+export const SCALES = `
+/* Overlapping scales. The one nearer the head lies on top. Answers the offset within a scale and its middle. */
+vec4 scaleAt(vec2 q) {
+  float col = floor(q.x);
+  vec2 d = vec2(0), mid = vec2(0);
+  for (int i = 0; i<2; i++) {
+    float c = col-1.+float(i), off = .5*mod(c, 2.), r = floor(q.y-off+.5)+off;
+    d = vec2(q.x-c, q.y-r);
+    mid = vec2(c+.7, r);
+    if (length(d*vec2(.62, 1.55))<1.)break;
+  }
+  return vec4(d, mid);
+}
+`;
+
 export const MIST = `
 uniform float uMist;
 uniform vec3 uMistC;

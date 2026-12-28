@@ -7,6 +7,12 @@ export type Vec = readonly number[];
 
 export const TAU = Math.PI * 2;
 
+/** Makes something the first time it is asked for, and keeps it. */
+export const once = <T>(make: () => T) => {
+  let value: T | undefined;
+  return () => (value ??= make());
+};
+
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));

@@ -4,7 +4,9 @@
  * Start: open the graphics context, grow the garden, compile the shaders, show the first frame, then run. Each step
  * lets the browser breathe, so the loading screen stays alive.
  */
+import { birdShapes } from '@/scenes/actors/bird';
 import { catShapes } from '@/scenes/actors/cat';
+import { turtleShapes } from '@/scenes/actors/turtle';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
 import { currentSeason } from '@/scenes/seasons';
@@ -60,7 +62,7 @@ export function startPond(
     quality.scale = 1;
     pickGraphics(devicePixelRatio);
     resetSky();
-    for (const step of [gardenBase, decor, currentSeason, catShapes]) {
+    for (const step of [gardenBase, decor, currentSeason, catShapes, turtleShapes, birdShapes]) {
       await breathe();
       if (signal.aborted) return;
       step();

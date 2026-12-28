@@ -1,6 +1,6 @@
 /** Shared pen for small animals: ellipsoids, limbs and sculpted shapes appended to one mesh. */
 import { type Mesh, STRIDE, mesh, setIdx, upload, vert } from '@/engine/mesh';
-import { type Vec, TAU, clamp, mix, normalize } from '@/shared/math';
+import { type Vec, type Vec3, TAU, clamp, mix, normalize } from '@/shared/math';
 
 export const pen = { idx: [] as number[], need: true, solid: 0 };
 /** A mesh of its own that is drawn with the shared pen. */
@@ -78,6 +78,7 @@ export function place(
   v: number,
   al: number,
   op: number,
+  kind = 10,
 ) {
   const D = critters.d,
     s = critters.n;
@@ -99,7 +100,7 @@ export function place(
     D[k + 7] = y;
     D[k + 8] = z;
     D[k + 9] = part;
-    D[k + 10] = 10;
+    D[k + 10] = kind;
     D[k + 11] = v;
     D[k + 12] = al;
     D[k + 13] = op;
@@ -115,7 +116,81 @@ export function place(
       }
 }
 
-export const critters = mesh(9000);
+/** Something rigid, modelled once around its own origin with the pen, then stamped into the scene every frame. */
+export interface Cast {
+  d: Float32Array;
+  n: number;
+  idx: number[];
+}
+
+export function cast(maxVertices: number, model: () => void): Cast {
+  const saved = [critters.d, critters.n, pen.idx, pen.need] as const,
+    d = new Float32Array(maxVertices * STRIDE);
+  critters.d = d;
+  critters.n = 0;
+  pen.idx = [];
+  pen.need = true;
+  model();
+  const n = critters.n,
+    idx = pen.idx;
+  [critters.d, critters.n, pen.idx, pen.need] = saved;
+  if (n > maxVertices) throw new Error(`A cast needs room for ${n} vertices, not ${maxVertices}`);
+  return { d: d.slice(0, n * STRIDE), n, idx };
+}
+
+/** Puts a cast at `o`, turned to the axes F, U and S and enlarged `Z` times. `thick` scales it along U only. */
+export function stamp(c: Cast, o: Vec, F: Vec, U: Vec, S: Vec, Z: number, thick = 1) {
+  const D = critters.d,
+    s = critters.n;
+  D.set(c.d, s * STRIDE);
+  for (let i = 0; i < c.n; i++) {
+    const j = i * STRIDE,
+      k = (s + i) * STRIDE,
+      x = c.d[j] * Z,
+      y = c.d[j + 1] * Z * thick,
+      z = c.d[j + 2] * Z,
+      a = c.d[j + 3],
+      b = c.d[j + 4],
+      e = c.d[j + 5];
+    for (let q = 0; q < 3; q++) {
+      D[k + q] = o[q] + F[q] * x + U[q] * y + S[q] * z;
+      D[k + 3 + q] = F[q] * a + U[q] * b + S[q] * e;
+    }
+  }
+  critters.n += c.n;
+  if (pen.need) for (const i of c.idx) pen.idx.push(s + i);
+}
+
+/** Says what was drawn since vertex `from`: its kind and part, and optionally other pattern coordinates. */
+export function label(from: number, kind: number, part: number, coordinates?: (d: Float32Array, o: number) => Vec) {
+  for (let i = from; i < critters.n; i++) {
+    const o = i * STRIDE,
+      q = coordinates?.(critters.d, o) ?? [critters.d[o + 6], critters.d[o + 7], 0];
+    critters.d.set([q[0], q[1], q[2], part, kind, 0, 1, 1], o + 6);
+  }
+}
+/** Pattern coordinates that are simply the position in the model. */
+export const byPlace = (d: Float32Array, o: number): Vec => [d[o], d[o + 1], d[o + 2]];
+
+/** A smooth sheet given by a function, with normals that point away from `inside`. */
+export function sheet(nu: number, nv: number, at: (u: number, v: number) => Vec, inside?: Vec) {
+  const e = 1e-3;
+  surface(nu, nv, (u, v) => {
+    const p = at(u, v),
+      a = at(Math.min(1, u + e), v),
+      b = at(Math.max(0, u - e), v),
+      c = at(u, v + e),
+      d = at(u, v - e),
+      x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+      y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]],
+      n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]],
+      l = Math.hypot(...n) || 1,
+      out = inside && n[0] * (p[0] - inside[0]) + n[1] * (p[1] - inside[1]) + n[2] * (p[2] - inside[2]) < 0 ? -l : l;
+    vert(critters, ...(p as Vec3), n[0] / out, l > 1e-9 ? n[1] / out : 1, n[2] / out, u, v, 0, 0, 0, 0, 0, 0);
+  });
+}
+
+export const critters = mesh(14000);
 
 export function surface(nu: number, nv: number, fn: (u: number, v: number) => void) {
   const b = critters,

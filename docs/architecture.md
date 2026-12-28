@@ -29,7 +29,17 @@ Other seasons are built the first time they are chosen.
 
 ## One frame
 
-`app/loop.ts`: `update(dt)` moves everything, `simStep()` advances the water in fixed 1/60 s steps, `render()` draws, and the overlay follows. If frames keep coming late the loop lowers the quality tier, then the resolution, and remembers the tier for the next visit.
+`app/loop.ts`: `update(dt)` moves everything, `simStep()` advances the water in fixed 1/60 s steps, `render()` draws, and the overlay follows.
+
+**Even frames.** `domain/pacing.ts` learns the screen's refresh rate and keeps every picture up for the same number of refreshes: 60 a second on a 120 Hz screen, 72 on 144 Hz. Time steps are rounded to whole refreshes, and the water is drawn between its last two steps (`water.mix`), so motion stays smooth at any rate.
+
+**The garden is a layer.** It is over a million triangles and hardly moves, so `engine/layers.ts` keeps it as a picture with depth. The layer is redrawn a slice at a time, each about the same amount of work, and glides from one finished version to the next so the leaves still sway. Everything that really moves (animals, lamps, falling leaves, water) is drawn over it every frame. The whole layer is redrawn at once only when the camera moves, the light or the garden changes, or lightning strikes. Leaves are stored in upright strips, and strips out of view are skipped, which saves most of the garden on a phone held upright.
+
+**Koi live on the graphics card.** One koi is modelled once (`scenes/actors/fish.ts`). Each frame sends only the spines, and the vertex shader bends a copy for every fish. The turtle, the bird and the cat are rigid casts and limbs stamped into one mesh (`scenes/actors/sculpt.ts`).
+
+**Quality.** `domain/quality.ts` turns the setting into a `Graphics` profile. If frames keep coming late the loop steps "automatic" down a profile, then lowers the resolution, and remembers the profile for the next visit. "Custom" gives the player every value of the profile.
+
+**Measuring.** `npm run dev`, then open `/tests/bench/`: it reports how evenly frames arrive, processor time, and graphics time per pass for several settings.
 
 ## Graphics memory and lost contexts
 
@@ -39,7 +49,7 @@ Every GPU object belongs to a **Resource** registered in `engine/gpu.ts`, which 
 - **seasons:** a season's `dispose()` releases its meshes, and only the last two seasons stay loaded;
 - **a lost context** (driver crash, sleeping phone): all handles are recreated and the fish carry on where they were.
 
-`app/recovery.ts` decides what the player sees. First the pond rebuilds itself. From the second loss within three minutes it also drops a quality tier. After the fourth, or if the context does not return in eight seconds, it offers a reload. The save is written before any of this.
+`app/recovery.ts` decides what the player sees. First the pond rebuilds itself. From the second loss within three minutes it also drops a quality profile. After the fourth, or if the context does not return in eight seconds, it offers a reload. The save is written before any of this.
 
 ## Saving
 

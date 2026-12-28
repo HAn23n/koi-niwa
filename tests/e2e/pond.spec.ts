@@ -207,6 +207,25 @@ test('says so when the weather cannot be reached', async ({ page, problems }) =>
   problems.splice(0, problems.length, ...problems.filter((p) => !p.includes('ERR_FAILED')));
 });
 
+test('fine-tunes the graphics and shows the frame rate', async ({ page }) => {
+  await openPond(page, '/?lang=en');
+  await dock(page, 'Settings').click();
+  const quality = page.getByRole('group', { name: 'Graphics', exact: true }),
+    edges = page.getByRole('group', { name: 'Smooth edges' });
+  await quality.getByRole('button', { name: 'Saver' }).click();
+  await expect(edges).toHaveCount(0);
+  // Fine-tuning starts from what was on screen.
+  await quality.getByRole('button', { name: 'Custom' }).click();
+  await expect(edges.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
+  await edges.getByRole('button', { name: 'Off' }).click();
+  await page.getByRole('button', { name: 'Every frame' }).click();
+  await page.getByRole('switch', { name: 'Show frame rate' }).click();
+  await expect(page.locator('.stats')).toContainText('fps');
+  expect((await readSave(page)).settings).toMatchObject({ quality: 'custom', gMsaa: '0', gSway: 'full', stats: true });
+  await page.getByRole('switch', { name: 'Show frame rate' }).click();
+  await expect(page.locator('.stats')).toHaveCount(0);
+});
+
 test('makes a wallpaper of the exact size', async ({ page }) => {
   await openPond(page, '/?lang=en');
   await dock(page, 'Settings').click();

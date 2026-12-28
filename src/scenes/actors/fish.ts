@@ -1,279 +1,344 @@
-/** Fish bodies as tubes along the spine, then the fins. */
+/**
+ * Koi. One detailed fish is modelled once, lying straight; the vertex shader bends a copy of it along the spine of
+ * every fish in the pond and moves its fins. The model is one unit long: x runs from the snout (0) to the root of the
+ * tail (1), y is up, z is sideways.
+ */
 import { SPINE, fish, pond } from '@/domain/fish';
-import { gl } from '@/engine/gpu';
-import { STRIDE, changed, mesh, setIdx, upload, vert } from '@/engine/mesh';
-import { clamp, mix } from '@/shared/math';
+import { gl, uniformBlock } from '@/engine/gpu';
+import { type Geometry, type Mesh, staticMesh, vert } from '@/engine/mesh';
+import { FISH_FLOATS, MAX_FISH } from '@/engine/shaders/fish';
+import { type Vec, type Vec3, TAU, clamp, mix, normalize, smoothstep } from '@/shared/math';
 
-export const BODY_U = 40;
+/** What a vertex belongs to. The shaders use the same numbers. */
+const BODY = 0,
+  PECTORAL = 1,
+  PELVIC = 2,
+  DORSAL = 3,
+  ANAL = 4,
+  TAIL = 5,
+  EYE = 6,
+  BARBEL = 7;
 
-export const BODY_V = 14;
-
-export const profile = (t: number, p: number[][]) => {
-  for (let i = 1; i < p.length; i++)
-    if (t <= p[i][0]) {
-      const a = p[i - 1],
-        b = p[i];
-      let k = (t - a[0]) / (b[0] - a[0]);
-      k = k * k * (3 - 2 * k);
-      return mix(a[1], b[1], k);
-    }
-  return p[p.length - 1][1];
-};
-
-const halfWidth = (u: number) =>
-  u < 0.09
-    ? 0.062 * Math.sqrt(1 - ((0.09 - u) / 0.09) ** 2) * 0.98 + 0.001
-    : profile(u, [
-        [0.09, 0.0618],
-        [0.22, 0.083],
-        [0.36, 0.09],
-        [0.55, 0.077],
-        [0.78, 0.04],
-        [0.92, 0.021],
-        [1, 0.017],
-      ]);
-
-const halfHeight = (u: number) =>
-  u < 0.09
-    ? 0.058 * Math.sqrt(1 - ((0.09 - u) / 0.09) ** 2) * 0.98 + 0.001
-    : profile(u, [
-        [0.09, 0.0575],
-        [0.24, 0.088],
-        [0.4, 0.104],
-        [0.58, 0.088],
-        [0.8, 0.05],
-        [0.93, 0.036],
-        [1, 0.04],
-      ]);
-
-/* The body is an oval tube along the spine; the fins are added after it */
-const MAX_FISH = 36;
-
-export const fishBody = mesh(MAX_FISH * (BODY_U + 1) * (BODY_V + 1));
-
-export const fishFins = mesh(MAX_FISH * 420);
-
-{
-  const a: number[] = [];
-  for (let f = 0; f < MAX_FISH; f++)
-    for (let i = 0; i < BODY_U; i++)
-      for (let k = 0; k < BODY_V; k++) {
-        const o = f * (BODY_U + 1) * (BODY_V + 1) + i * (BODY_V + 1) + k,
-          p = o + BODY_V + 1;
-        a.push(o, p, o + 1, o + 1, p, p + 1);
-      }
-  setIdx(fishBody, a);
+/** A curve through measured points that never overshoots them (Fritsch-Carlson). */
+export function curve(points: readonly (readonly [number, number])[]) {
+  const n = points.length,
+    slope = points.slice(1).map(([x, y], i) => (y - points[i][1]) / (x - points[i][0]));
+  const tangent = points.map((_, i) => {
+    if (i === 0) return slope[0];
+    if (i === n - 1) return slope[n - 2];
+    const a = slope[i - 1],
+      b = slope[i];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  return (x: number) => {
+    let i = 0;
+    while (i < n - 2 && x > points[i + 1][0]) i++;
+    const [x0, y0] = points[i],
+      [x1, y1] = points[i + 1],
+      h = x1 - x0,
+      t = clamp((x - x0) / h, 0, 1),
+      t2 = t * t,
+      t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * y0 +
+      (t3 - 2 * t2 + t) * h * tangent[i] +
+      (3 * t2 - 2 * t3) * y1 +
+      (t3 - t2) * h * tangent[i + 1]
+    );
+  };
 }
 
-const finIdx: number[] = [];
+/* Outlines of a grown koi: from above, along the back, and along the belly. */
+const halfWidth = curve([
+  [0, 0],
+  [0.006, 0.02],
+  [0.02, 0.0335],
+  [0.045, 0.0455],
+  [0.08, 0.0565],
+  [0.13, 0.0685],
+  [0.18, 0.0775],
+  [0.24, 0.085],
+  [0.32, 0.0925],
+  [0.42, 0.0945],
+  [0.52, 0.088],
+  [0.62, 0.0745],
+  [0.72, 0.0575],
+  [0.81, 0.041],
+  [0.89, 0.0275],
+  [0.94, 0.0195],
+  [0.975, 0.0125],
+  [1, 0.004],
+]);
+const back = curve([
+  [0, -0.012],
+  [0.006, 0.003],
+  [0.02, 0.0135],
+  [0.045, 0.0255],
+  [0.08, 0.0385],
+  [0.13, 0.055],
+  [0.18, 0.0695],
+  [0.24, 0.084],
+  [0.33, 0.099],
+  [0.42, 0.103],
+  [0.52, 0.098],
+  [0.62, 0.0855],
+  [0.72, 0.069],
+  [0.81, 0.0535],
+  [0.89, 0.044],
+  [0.95, 0.0425],
+  [1, 0.046],
+]);
+const belly = curve([
+  [0, -0.012],
+  [0.006, -0.024],
+  [0.02, -0.0335],
+  [0.045, -0.0425],
+  [0.08, -0.053],
+  [0.13, -0.066],
+  [0.18, -0.0765],
+  [0.24, -0.086],
+  [0.33, -0.095],
+  [0.42, -0.0965],
+  [0.52, -0.09],
+  [0.62, -0.076],
+  [0.72, -0.0585],
+  [0.81, -0.0455],
+  [0.89, -0.0395],
+  [0.95, -0.0395],
+  [1, -0.043],
+]);
 
-let finNeed = true;
+const bump = (x: number, at: number, width: number) => Math.exp(-(((x - at) / width) ** 2));
 
-function finGrid(nu: number, nv: number, fn: (i: number, k: number) => void) {
-  const b = fishFins,
-    s = b.n;
-  for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) fn(i / nu, k / nv);
-  if (finNeed)
+/** A point of the skin: `u` from snout to tail, `a` around it from the back (0) over the side to the belly (PI). */
+function skin(u: number, a: number): Vec3 {
+  const s = Math.sin(a),
+    c = Math.cos(a),
+    side = Math.abs(s),
+    top = back(u),
+    low = belly(u),
+    middle = mix(low, top, 0.47),
+    head = 1 - smoothstep(0.15, 0.27, u);
+  // The head is flat on top and full in the cheeks; the body is an egg, narrower along the back.
+  const flat = mix(1, 0.86, head),
+    z = Math.sign(s) * side ** mix(1, 0.88, head) * halfWidth(u),
+    h = c > 0 ? (top - middle) * c ** mix(1.06, flat, head) : (low - middle) * (-c) ** 0.92;
+  // Gill covers stand a little proud and end in a clear step.
+  const edge = 0.222 - 0.03 * (c + 0.15) ** 2,
+    cover = smoothstep(0.35, 0.75, side) * smoothstep(0.11, 0.185, u) * (1 - smoothstep(edge, edge + 0.008, u));
+  // A soft hollow in front of the eyes, and lips.
+  const hollow = head * bump(u, 0.052, 0.018) * bump(side, 0.72, 0.25) * 0.004,
+    lips = bump(u, 0.012, 0.007) * 0.0022;
+  const out = cover * 0.0055 - hollow + lips;
+  return [u, middle + h + c * out, z + Math.sign(s) * side * out];
+}
+
+const cross = (a: Vec, b: Vec): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const minus = (a: Vec, b: Vec): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+type Add = (
+  nu: number,
+  nv: number,
+  at: (u: number, v: number) => Vec3,
+  attributes: (u: number, v: number) => number[],
+  /** A point inside a solid shape; normals then point away from it. */
+  inside?: (u: number) => Vec3,
+) => void;
+
+/** Adds sheets of points to a mesh, with normals taken from their neighbours. */
+const sheets =
+  (g: Geometry, idx: number[]): Add =>
+  (nu, nv, at, attributes, inside) => {
+    const start = g.n,
+      e = 1e-3;
+    for (let i = 0; i <= nu; i++)
+      for (let k = 0; k <= nv; k++) {
+        const u = i / nu,
+          v = k / nv,
+          du = minus(at(Math.min(1, u + e), v), at(Math.max(0, u - e), v)),
+          dv = minus(at(u, v + e), at(u, v - e)),
+          p = at(u, v);
+        let n = cross(du, dv);
+        const l = Math.hypot(...n),
+          from = inside && minus(p, inside(u)),
+          sign = from && from[0] * n[0] + from[1] * n[1] + from[2] * n[2] < 0 ? -1 : 1;
+        n = l > 1e-12 ? [(n[0] / l) * sign, (n[1] / l) * sign, (n[2] / l) * sign] : [-1, 0, 0];
+        vert(g, ...p, ...n, ...attributes(u, v));
+      }
     for (let i = 0; i < nu; i++)
       for (let k = 0; k < nv; k++) {
-        const o = s + i * (nv + 1) + k,
+        const o = start + i * (nv + 1) + k,
           p = o + nv + 1;
-        finIdx.push(o, p, o + 1, o + 1, p, p + 1);
+        idx.push(o, p, o + 1, o + 1, p, p + 1);
       }
-}
+  };
 
-const RU: number[] = [];
+const BODY_LENGTHS = 64,
+  BODY_SIDES = 36;
 
-const RW: number[] = [];
+/** Rows of points sit closer together where the shape turns quickly: at the snout and the gill covers. */
+const along = curve([
+  [0, 0],
+  [0.12, 0.022],
+  [0.34, 0.17],
+  [0.48, 0.24],
+  [1, 1],
+]);
 
-const RH: number[] = [];
-
-const RSW: number[] = [];
-
-const RSH: number[] = [];
-
-const RS: number[] = [];
-
-const RC: number[] = [];
-
-const HHM = halfHeight(0.4);
-
-for (let i = 0; i <= BODY_U; i++) {
-  const t = i / BODY_U,
-    u = t < 0.25 ? t * t * 1.6 + t * 0.2 : mix(0.15, 1, (t - 0.25) / 0.75),
-    e = 0.012,
-    a = Math.max(0, u - e),
-    b = Math.min(1, u + e);
-  RU.push(u);
-  RW.push(halfWidth(u));
-  RH.push(halfHeight(u));
-  RSW.push((halfWidth(b) - halfWidth(a)) / (b - a));
-  RSH.push((halfHeight(b) - halfHeight(a)) / (b - a));
-}
-
-for (let k = 0; k <= BODY_V; k++) {
-  const a = ((k / BODY_V) * 2 - 1) * Math.PI;
-  RS.push(Math.sin(a));
-  RC.push(Math.cos(a));
-}
-
-export function buildFish() {
-  fishBody.n = fishFins.n = 0;
-  finNeed = changed('fin', fish.length + pond.fry.length);
-  if (finNeed) finIdx.length = 0;
-  const order = [...fish, ...pond.fry].sort((a, b) => a.y - b.y);
-  for (const f of order) {
-    const L = f.L,
-      am = 0.03 + 0.055 * clamp(f.sp * 2.2, 0, 1);
-    const at = (u: number) => {
-      const q = clamp(u, 0, 1) * (SPINE - 1),
-        i = Math.min(SPINE - 2, q | 0),
-        t = q - i;
-      return [mix(f.sx[i], f.sx[i + 1], t), mix(f.sz[i], f.sz[i + 1], t)];
-    };
-    const wv = (u: number) => Math.sin(f.ph - u * 4.6) * L * am * (0.1 + 0.05 * Math.cos(u * 3) + 1.05 * u * u);
-    const fr = (u: number) => {
-      const p = at(u),
-        a = at(Math.max(0, u - 0.04)),
-        b = at(Math.min(1, u + 0.04));
-      const ax = a[0] - b[0],
-        az = a[1] - b[1],
-        l = Math.hypot(ax, az) || 1,
-        dx = ax / l,
-        dz = az / l;
-      const w = wv(u),
-        s = (wv(u + 0.03) - wv(u - 0.03)) / (0.06 * L);
-      let fx = dx + dz * s,
-        fz = dz - dx * s;
-      const m = Math.hypot(fx, fz);
-      fx /= m;
-      fz /= m;
-      return { x: p[0] - dz * w, z: p[1] + dx * w, fx, fz, rx: -fz, rz: fx };
-    };
-    const pitch = clamp((f.y > -0.06 ? 1 : 0) * 0.1 + f.nib * 0.2, 0, 0.16),
-      Y = (u: number) => f.y - pitch * L * u * 0.8;
-    const D = fishBody.d,
-      by0 = HHM * L;
-    let o = fishBody.n * STRIDE;
-    for (let i = 0; i <= BODY_U; i++) {
-      const u = RU[i],
-        c = fr(u),
-        hw = RW[i] * L,
-        hh = RH[i] * L,
-        sw = RSW[i],
-        sh = RSH[i],
-        y0 = Y(u) - by0;
-      for (let k = 0; k <= BODY_V; k++) {
-        const s = RS[k],
-          co = RC[k];
-        const nx = (c.rx * s) / hw,
-          nz = (c.rz * s) / hw,
-          ny = co / hh;
-        const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz),
-          sl = Math.abs(s) * sw + Math.abs(co) * sh;
-        D[o] = c.x + c.rx * s * hw;
-        D[o + 1] = y0 + co * hh * (co > 0 ? 0.95 : 0.8);
-        D[o + 2] = c.z + c.rz * s * hw;
-        D[o + 3] = nx * l + c.fx * sl;
-        D[o + 4] = ny * l;
-        D[o + 5] = nz * l + c.fz * sl;
-        D[o + 6] = u;
-        D[o + 7] = (k / BODY_V) * 2 - 1;
-        D[o + 8] = 0;
-        D[o + 9] = 0;
-        D[o + 10] = f.kind;
-        D[o + 11] = f.seed;
-        D[o + 12] = 0;
-        D[o + 13] = 0;
-        o += STRIDE;
-      }
-    }
-    fishBody.n += (BODY_U + 1) * (BODY_V + 1);
-    const base = (u: number) => Y(u) - halfHeight(0.4) * L;
-    /* Pectoral and pelvic fins */
-    for (const [u0, len, wd, spr, yo] of [
-      [0.25, 0.185, 0.135, 0.95, -0.035],
-      [0.56, 0.1, 0.07, 0.75, -0.055],
+const koiBody = staticMesh(5200, (g, idx) => {
+  const add = sheets(g, idx);
+  add(
+    BODY_LENGTHS,
+    BODY_SIDES,
+    (u, v) => skin(along(u), (v * 2 - 1) * Math.PI),
+    (u, v) => [along(u), v * 2 - 1, BODY, 0, 0, 0, 0, 0],
+    (u) => [along(u) + 0.002, mix(belly(along(u)), back(along(u)), 0.47), 0],
+  );
+  for (const side of [1, -1]) {
+    // Eyes: slightly squashed balls, set into the head and looking out and a little forward.
+    const centre = [0.083, 0.004, side * 0.0535],
+      out = normalize([-0.22, 0.2, side]),
+      forward = normalize(cross([0, 1, 0], out)),
+      up = cross(out, forward);
+    add(
+      10,
+      16,
+      (u, v) => {
+        const a = u * Math.PI * 0.62,
+          b = v * TAU,
+          x = Math.sin(a) * Math.cos(b) * 0.0125,
+          y = Math.sin(a) * Math.sin(b) * 0.0125,
+          z = Math.cos(a) * 0.0085;
+        return [0, 1, 2].map((i) => centre[i] + forward[i] * x + up[i] * y + out[i] * z) as Vec3;
+      },
+      (u, v) => [u, v, EYE, 0, 0, side, 0, 0],
+      () => centre.map((c, i) => c - out[i] * 0.006) as Vec3,
+    );
+    // Barbels: a long one at the corner of the mouth, a short one above it.
+    for (const [x, y, z, length] of [
+      [0.03, -0.024, 0.036, 0.034],
+      [0.02, -0.012, 0.031, 0.016],
     ])
-      for (const d of [1, -1]) {
-        const c = fr(u0),
-          fl = Math.sin(f.pec + (d > 0 ? 0 : 0.5) + u0 * 4) * 0.22,
-          open = spr + fl * 0.8 - clamp(f.sp - 0.2, 0, 0.4) * 1.1 + clamp(-d * f.bend * 0.25, -0.2, 0.3);
-        const bx = c.x + c.rx * d * halfWidth(u0) * L * 0.85,
-          bz = c.z + c.rz * d * halfWidth(u0) * L * 0.85,
-          by = base(u0) + yo * L;
-        finGrid(6, 7, (i: number, k: number) => {
-          const an = open + (k - 0.5) * mix(0.35, 1.05, i),
-            r = i * len * L * (1 - 0.32 * Math.abs(k - 0.35) ** 1.6 * 1.9) + (k - 0.5) * 0,
-            ca = -Math.cos(an),
-            sa = Math.sin(an);
-          const ox = (k - 0.5) * wd * L * 0.28;
-          const x = bx + c.fx * (ca * r + ox * -1) + c.rx * d * sa * r,
-            z = bz + c.fz * (ca * r + ox * -1) + c.rz * d * sa * r,
-            y = by + Math.sin(i * 2.2 + fl * 5) * 0.012 * L - i * 0.02 * L + fl * i * len * L * 0.5;
-          vert(fishFins, x, y, z, c.rx * d * 0.25, 1, c.rz * d * 0.25, i, 0, 1, k * 9, f.kind, f.seed);
-        });
-      }
-    /* Dorsal fin */
-    finGrid(12, 3, (i: number, k: number) => {
-      const u = mix(0.36, 0.7, i),
-        c = fr(u),
-        h = 0.062 * Math.sin(Math.min(1, i * 3.2 + 0.12) * 1.57) * (1 - 0.62 * i) * L * k,
-        ln = Math.sin(f.ph * 0.5 - i * 2) * 0.25 * h;
-      vert(
-        fishFins,
-        c.x - c.fx * h * 0.55 + c.rx * ln,
-        base(u) + halfHeight(u) * L * 0.92 + h,
-        c.z - c.fz * h * 0.55 + c.rz * ln,
-        c.rx,
-        0.5,
-        c.rz,
-        k * 0.8 + 0.05,
-        0,
-        1,
-        i * 14,
-        f.kind,
-        f.seed,
+      add(
+        6,
+        6,
+        (u, v) => {
+          const b = v * TAU,
+            r = 0.0022 * (1 - 0.75 * u);
+          return [
+            x + u * u * length * 0.65 + Math.cos(b) * r,
+            y - u * length * 0.55 + Math.sin(b) * r,
+            side * (z + u * length * 0.6) + Math.cos(b) * r,
+          ];
+        },
+        (u, v) => [u, v, BARBEL, 0, 0, side, u, 0],
       );
-    });
-    /* Forked tail */
-    {
-      const c = fr(1),
-        sw = Math.sin(f.ph - 5.3) * 0.55 * (0.4 + clamp(f.sp * 2, 0, 0.8)),
-        by = base(1);
-      finGrid(8, 12, (i: number, k: number) => {
-        const s = k * 2 - 1,
-          fk = 0.58 + 0.42 * Math.abs(s) ** 1.3,
-          r = i * 0.225 * L * fk,
-          an = s * 0.62,
-          yaw = sw * i * (0.7 + 0.3 * Math.abs(s));
-        const b = r * Math.cos(an),
-          h = (s * 0.036 * (1 - i) + Math.sin(an) * i * fk * 0.225 * 1.02) * L,
-          til = h * 0.55;
-        const cy = Math.cos(yaw),
-          sy = Math.sin(yaw);
-        const bx = -c.fx * cy + c.rx * sy,
-          bz = -c.fz * cy + c.rz * sy;
-        vert(
-          fishFins,
-          c.x + c.fx * 0.012 * L + bx * b + c.rx * til,
-          by + h * 0.78,
-          c.z + c.fz * 0.012 * L + bz * b + c.rz * til,
-          c.rx * cy + c.fx * sy,
-          0.75,
-          c.rz * cy + c.fz * sy,
-          i,
-          0,
-          1,
-          k * 13,
-          f.kind,
-          f.seed,
-        );
-      });
-    }
   }
-  gl.bindVertexArray(null);
-  upload(fishBody);
-  upload(fishFins);
-  if (finNeed) setIdx(fishFins, finIdx);
+});
+
+/** A fin: rays that start along `root` and spread out. `u` runs out along a ray, `v` from the first ray to the last. */
+const koiFins = staticMesh(1500, (g, idx) => {
+  const add = sheets(g, idx);
+  const fin = (nu: number, nv: number, kind: number, side: number, rays: number, at: (u: number, v: number) => Vec3) =>
+    add(nu, nv, at, (u, v) => [u, v, kind, rays, 0, side, u, v]);
+
+  for (const side of [1, -1]) {
+    const paddle = curve([
+      [0, 0.15],
+      [0.12, 0.18],
+      [0.35, 0.19],
+      [0.65, 0.165],
+      [0.88, 0.125],
+      [1, 0.085],
+    ]);
+    fin(12, 18, PECTORAL, side, 14, (u, v) => {
+      const spread = mix(1.32, 0.22, v) - 0.26 * u * u,
+        r = u * paddle(v);
+      return [
+        0.232 + v * 0.03 + Math.cos(spread) * r,
+        -0.05 - v * 0.012 - 0.22 * r + Math.sin(v * Math.PI) * 0.022 * u,
+        side * (0.074 + Math.sin(spread) * r),
+      ];
+    });
+    fin(8, 10, PELVIC, side, 9, (u, v) => {
+      const spread = mix(0.95, 0.12, v) - 0.2 * u * u,
+        r = u * mix(0.098, 0.062, v ** 2);
+      return [
+        0.505 + v * 0.028 + Math.cos(spread) * r,
+        -0.074 - v * 0.006 - 0.42 * r,
+        side * (0.036 + Math.sin(spread) * r),
+      ];
+    });
+  }
+  const sail = curve([
+    [0, 0.05],
+    [0.07, 0.088],
+    [0.16, 0.093],
+    [0.35, 0.07],
+    [0.7, 0.05],
+    [0.93, 0.047],
+    [1, 0.03],
+  ]);
+  fin(7, 26, DORSAL, 0, 21, (u, v) => {
+    const x = mix(0.375, 0.735, v),
+      r = u * sail(v);
+    return [x + r * 0.62, back(x) - 0.004 + r * 0.86, 0];
+  });
+  fin(7, 10, ANAL, 0, 8, (u, v) => {
+    const x = mix(0.775, 0.845, v),
+      r = u * mix(0.085, 0.04, Math.max(0, v) ** 0.8);
+    return [x + r * 0.8, belly(x) + 0.004 - r * 0.72, 0];
+  });
+  fin(14, 26, TAIL, 0, 22, (u, v) => {
+    const s = v * 2 - 1,
+      spread = s * 0.6 + s * Math.abs(s) * 0.06 * u,
+      r = u * (0.115 + 0.145 * Math.abs(s) ** 1.25);
+    return [0.975 + 0.012 * s * s + Math.cos(spread) * r, 0.0015 + s * 0.041 + Math.sin(spread) * r * 1.02, 0];
+  });
+});
+
+const block = uniformBlock(MAX_FISH * FISH_FLOATS);
+const data = new Float32Array(MAX_FISH * FISH_FLOATS);
+let count = 0;
+
+/** Hands the shaders the spine and mood of every fish, deepest first so that fins blend correctly. */
+export function buildFish() {
+  const all = [...fish, ...pond.fry].sort((a, b) => a.y - b.y);
+  count = Math.min(MAX_FISH, all.length);
+  for (let i = 0; i < count; i++) {
+    const f = all[i],
+      o = i * FISH_FLOATS;
+    for (let j = 0; j < SPINE; j++) {
+      data[o + j * 2] = f.sx[j];
+      data[o + j * 2 + 1] = f.sz[j];
+    }
+    const pitch = clamp((f.y > -0.06 ? 1 : 0) * 0.1 + f.nib * 0.2, 0, 0.16),
+      p = o + SPINE * 2;
+    data[p] = f.y;
+    data[p + 1] = pitch;
+    data[p + 2] = f.L;
+    data[p + 3] = f.ph % (TAU * 2);
+    data[p + 4] = 0.03 + 0.055 * clamp(f.sp * 2.2, 0, 1);
+    data[p + 5] = f.sp;
+    data[p + 6] = f.bend;
+    data[p + 7] = f.pec % (TAU * 2);
+    data[p + 8] = f.kind;
+    data[p + 9] = f.seed;
+    data[p + 10] = f.nib;
+    data[p + 11] = 0;
+  }
+  if (count) block.fill(data, count * FISH_FLOATS);
 }
+
+const draw = (m: Mesh) => {
+  if (!count) return;
+  block.bind();
+  gl.bindVertexArray(m.vao);
+  gl.drawElementsInstanced(gl.TRIANGLES, m.cnt, gl.UNSIGNED_INT, 0, count);
+};
+export const drawFishBodies = () => draw(koiBody);
+export const drawFishFins = () => draw(koiFins);

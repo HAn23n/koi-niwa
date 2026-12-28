@@ -125,6 +125,8 @@ test('hours of use stay flat: seasons, resizing, wallpapers and time', async ({ 
           time: ['dawn', 'day', 'dusk', 'night'][n % 4],
           view: ['pond', 'low', 'under'][n % 3],
           fishN: 5 + (n % 15),
+          quality: (['auto', 'sharp', 'custom', 'eco'] as const)[n % 4],
+          gSway: n % 8 < 4 ? 'full' : 'smooth',
         });
         m.sendWish(`w${n}`, n % 4);
         m.tap(120 + n * 3, 110);

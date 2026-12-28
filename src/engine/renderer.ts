@@ -3,7 +3,6 @@ import type { Program, Target } from '@/engine/gpu';
 import { cat } from '@/domain/animals/cat';
 import { turtleSwimming } from '@/domain/animals/turtle';
 import { cam } from '@/domain/camera';
-import { fish, pond } from '@/domain/fish';
 import { graphics } from '@/domain/quality';
 import { lotusOn, settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
@@ -24,7 +23,7 @@ import { water } from '@/engine/water';
 import { buildCat, drawCat } from '@/scenes/actors/cat';
 import { buildCrit, drawCrit } from '@/scenes/actors/critters';
 import { buildLeaves, fallingBatch, petalFallBatch } from '@/scenes/actors/fallingLeaves';
-import { BODY_U, BODY_V, buildFish, fishBody, fishFins } from '@/scenes/actors/fish';
+import { buildFish, drawFishBodies, drawFishFins } from '@/scenes/actors/fish';
 import { buildLamps, drawGlow, sprites } from '@/scenes/actors/lamps';
 import { buildFood, foodMesh, lotusMesh } from '@/scenes/actors/lotus';
 import { critters } from '@/scenes/actors/sculpt';
@@ -43,7 +42,6 @@ function drawUnder() {
   buildFood();
   if (settings.turtle && settings.theme !== 'winter') buildTurtle();
   gl.disable(gl.CULL_FACE);
-  const nB = (fish.length + pond.fry.length) * BODY_U * BODY_V * 6;
   begin(targets.fish);
   gl.enable(gl.DEPTH_TEST);
   gl.depthMask(true);
@@ -55,8 +53,7 @@ function drawUnder() {
   }
   bindProgram(fishProgram);
   gl.uniform1i(fishProgram.u.uShadow, 0);
-  gl.bindVertexArray(fishBody.vao);
-  gl.drawElements(gl.TRIANGLES, nB, gl.UNSIGNED_INT, 0);
+  drawFishBodies();
   bindProgram(actorProgram);
   gl.uniform1i(actorProgram.u.uShadow, 0);
   bindTex(actorProgram, 'uH', water.tex[water.cur], 0);
@@ -66,7 +63,7 @@ function drawUnder() {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
-  drawMesh(fishFins);
+  drawFishFins();
   gl.depthMask(true);
   gl.disable(gl.BLEND);
   resolve(targets.fish);
@@ -107,10 +104,6 @@ const bindActors = (mode: 0 | 1 | 2) => {
   bindProgram(actorProgram);
   gl.uniform1i(actorProgram.u.uShadow, mode);
   bindTex(actorProgram, 'uH', water.tex[water.cur], 0);
-};
-const drawBodies = () => {
-  gl.bindVertexArray(fishBody.vao);
-  gl.drawElements(gl.TRIANGLES, (fish.length + pond.fry.length) * BODY_U * BODY_V * 6, gl.UNSIGNED_INT, 0);
 };
 const turtleAwake = () => settings.turtle && settings.theme !== 'winter';
 
@@ -163,8 +156,8 @@ function drawShade() {
   gl.disable(gl.BLEND);
   bindProgram(fishProgram);
   gl.uniform1i(fishProgram.u.uShadow, 1);
-  drawBodies();
-  drawMesh(fishFins);
+  drawFishBodies();
+  drawFishFins();
   bindActors(1);
   drawFloating();
   drawMesh(critters);
@@ -202,11 +195,11 @@ function drawFish() {
   gl.depthMask(true);
   bindProgram(fishProgram);
   gl.uniform1i(fishProgram.u.uShadow, 0);
-  drawBodies();
+  drawFishBodies();
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
-  drawMesh(fishFins);
+  drawFishFins();
   gl.depthMask(true);
   gl.disable(gl.BLEND);
   if (turtleAwake() && turtleSwimming()) {

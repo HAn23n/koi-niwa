@@ -43,7 +43,7 @@ test('lowers the quality when it happens again, then offers a reload', async ({ 
     await giveBack(page);
     await expect(page.locator('.status')).toHaveCount(0);
   }
-  expect(await page.evaluate(() => localStorage.getItem('koi-niwa-perf'))).toBe('2');
+  expect(await page.evaluate(() => localStorage.getItem('koi-niwa-perf-2'))).toBe('2');
   await lose(page);
   await expect(page.getByRole('heading', { name: 'The picture stopped' })).toBeVisible();
   await page.getByRole('button', { name: 'Reload' }).click();

@@ -9,12 +9,7 @@ import { STRIDE, drawMesh, mesh, vert } from '@/engine/mesh';
 import { actorProgram } from '@/engine/shaders/actors';
 import { COATS } from '@/engine/uniforms';
 import { type Part, blob, critters, limb, place, sculpt, sculptInto, surface } from '@/scenes/actors/sculpt';
-import { type Vec, TAU, clamp, ellipsoid, mix, normalize, smoothMin, smoothstep } from '@/shared/math';
-
-const once = <T>(make: () => T) => {
-  let value: T | undefined;
-  return () => (value ??= make());
-};
+import { type Vec, TAU, clamp, ellipsoid, mix, normalize, once, smoothMin, smoothstep } from '@/shared/math';
 
 export function drawCat(fur = false) {
   gl.uniform1f(actorProgram.u.uShell, 0);

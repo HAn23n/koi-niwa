@@ -1,6 +1,6 @@
 /** Lotus, food, frog, insects, turtle, cat and bird. */
 import { prog } from '@/engine/gpu';
-import { CAM, LGT, MIST, NOISE, UWG, WAVE } from '@/engine/shaders/chunks';
+import { CAM, LGT, MIST, NOISE, SCALES, UWG, WAVE } from '@/engine/shaders/chunks';
 
 export const actorProgram = prog(
   `
@@ -59,6 +59,7 @@ uniform vec2 uFace;
 uniform float uShell, uSun;
 ` +
     NOISE +
+    SCALES +
     LGT +
     UWG +
     MIST +
@@ -68,6 +69,38 @@ float goboC(vec3 p) {
   float n = fbm(q*1.25+vec2(4.+uT*.012, 1.7));
   float b = .13*smoothstep(.5, .9, q.x)*smoothstep(-3.2, -2.9, q.y)*smoothstep(-1.9, -2.2, q.y)+.04*smoothstep(.4, 1.4, q.x)*smoothstep(-4.8, -5.2, q.y);
   return smoothstep(.41, .54, n+b)*uSun;
+}
+/* Raises a surface by h metres, for detail finer than the model */
+vec3 bump(vec3 N, float h) {
+  vec3 dx = dFdx(vP), dy = dFdy(vP), a = cross(dy, N), b = cross(N, dx);
+  float det = dot(dx, a);
+  vec3 g = sign(det)*(dFdx(h)*a+dFdy(h)*b);
+  return normalize(abs(det)*N-g);
+}
+/* Plates of a turtle shell seen from above: distance to the nearest seam, brightness, angle and number of the plate */
+vec4 scutes(vec2 p) {
+  float az = abs(p.y), rim = length(p/vec2(.99, .79-.05*p.x));
+  float zig = abs(fract(p.x*2.6+.30)-.5)*2., spine = .165+.085*(1.-zig);
+  float d, id;
+  vec2 mid;
+  if (rim>.845) {
+    float a = atan(p.y/.79, p.x)/6.28318*24., f = fract(a);
+    d = min(min(f, 1.-f)*.24, rim-.845);
+    id = floor(a)+40.;
+    mid = vec2(cos((floor(a)+.5)/24.*6.28318), sin((floor(a)+.5)/24.*6.28318))*vec2(.95, .76);
+  } else if(az<spine) {
+    float f = fract(p.x*2.6-.20);
+    d = min(min(f, 1.-f)/2.6, (spine-az)*.85);
+    id = floor(p.x*2.6-.20);
+    mid = vec2((id+.5+.20)/2.6-.12, 0.);
+  } else {
+    float x = p.x*(1.-.22*(az-.2))*2.6+.30, f = fract(x);
+    d = min(min(f, 1.-f)/2.6, min((az-spine)*.85, (.845-rim)*.78));
+    id = floor(x)+(p.y>0.?10.:20.);
+    mid = vec2((floor(x)+.5-.30)/2.6-.10, sign(p.y)*.42);
+  }
+  vec2 v = p-mid;
+  return vec4(d, h1(vec2(id, 5.)), atan(v.y, v.x)*2., id);
 }
 void main() {
   if (uUnder>.5&&vP.y>.03&&vI.x<7.)discard;
@@ -348,48 +381,161 @@ void main() {
     c += pow(1.-max(dot(N, V), 0.), 3.)*.012*(uAmbC+uSunC*.4);
     al *= vI.z;
   } else if(vI.x>7.5&&vI.x<8.5) {
-    /* Turtle */
-    float n = fbm(vU.xy*vec2(9., 14.)+2.);
-    if (vU.z<.5) {
-      vec2 q = vec2(vU.x*6., vU.y*9.);
-      q.y += .5*mod(floor(q.x), 2.);
-      vec2 f = abs(fract(q)-.5);
-      float ln = smoothstep(.36, .47, max(f.x, f.y));
-      c = mix(vec3(.105, .090, .030), vec3(.20, .165, .055), n);
-      c = mix(c, vec3(.045, .036, .014), ln*.85);
-      c = mix(c, vec3(.26, .22, .07), smoothstep(.22, .05, length(f))*.4);
-      c = mix(c, vec3(.06, .10, .02), smoothstep(.55, .7, fbm(vP.xz*40.))*.5);
-      c *= .55+.45*smoothstep(-.1, .4, vU.w);
-    } else if(vU.z<1.5)c = vec3(.006);
-    else {
-      c = mix(vec3(.060, .070, .028), vec3(.11, .12, .045), n);
-      c = mix(c, vec3(.42, .36, .07), smoothstep(.55, .85, sin(vU.y*37.7+n))*.75);
+    /* Turtle. Shell and head are painted from positions on the model; vU.w says which part */
+    float pt = vU.w;
+    vec3 q = vU.xyz;
+    float n = fbm(q.xz*7.+q.y*5.+2.);
+    if (pt<.5) {
+      vec4 s = scutes(q.xz);
+      float w = fwidth(s.x)+.002, groove = 1.-smoothstep(.006, .022+w, s.x), rings = .5+.5*sin(s.x*115.+n*5.);
+      float close = 1.-smoothstep(.010, .035, w);
+      c = mix(vec3(.052, .044, .016), vec3(.125, .098, .034), n);
+      c = mix(c, vec3(.205, .165, .050), smoothstep(.035, .13, s.x)*(.35+.4*s.y));
+      /* Worn yellow rays from the middle of each plate */
+      c = mix(c, vec3(.36, .27, .070), smoothstep(.50, .95, vn(vec2(s.z*1.7+s.w*7., s.w*13.)+n*.8))*smoothstep(.02, .07, s.x)*smoothstep(.17, .08, s.x)*.42);
+      c *= 1.-.14*rings*close*smoothstep(.015, .05, s.x);
+      c = mix(c, vec3(.018, .014, .006), groove*.88);
+      c = mix(c, vec3(.045, .085, .016), smoothstep(.56, .74, fbm(q.xz*5.+11.))*smoothstep(-.05, .25, q.y)*.45);
+      N = bump(N, -groove*.0005+n*.0009);
+      spec = .42;
+      g = 34.;
+    } else if(pt<1.5) {
+      c = mix(vec3(.38, .29, .09), vec3(.05, .042, .02), smoothstep(.45, .6, n));
+      spec = .2;
+    } else if(pt<4.) {
+      /* Skin: dark olive with thin yellow lines and small scales */
+      vec2 k = pt<2.5?vec2(q.x*40., (atan(q.y, abs(q.z))+q.x*.6)*12.):vec2(q.x*27., q.y*19.+q.z*3.);
+      vec4 s = scaleAt(k);
+      float e = length(s.xy*vec2(.62, 1.55)), close = 1.-smoothstep(.25, .6, max(fwidth(k.x), fwidth(k.y)));
+      c = mix(vec3(.034, .040, .017), vec3(.080, .088, .034), n);
+      c *= 1.+close*(.22*h1(s.zw+floor(q.z))-.34*smoothstep(.7, 1., e));
+      N = bump(N, n*.0007);
+      float line;
+      if (pt<2.5) {
+        float az = abs(q.z);
+        float h = q.y-.02-.10*q.x;
+        line = smoothstep(.40, .85, sin((q.y+.05*sin(q.x*9.))*84.+1.2))*smoothstep(.05, .09, az);
+        line = max(line, smoothstep(.60, .95, sin(q.z*62.))*smoothstep(.10, .13, q.y)*.6);
+        c = mix(c, vec3(.50, .40, .075), line*.72);
+        /* The red mark behind the eye */
+        float ear = length(vec2((q.x+.115)*.42, h+.004))/.030;
+        c = mix(c, vec3(.52, .055, .018), smoothstep(1.1, .8, ear)*step(.07, az));
+        /* Beak and nostrils */
+        float jaw = abs(q.y+.052-.02*smoothstep(.2, .0, q.x));
+        c *= 1.-.7*smoothstep(.0085, .003, jaw)*smoothstep(-.02, .06, q.x);
+        c = mix(c, vec3(.004), smoothstep(.0105, .006, length(vec2(q.z-sign(q.z)*.022, q.y-.028)))*step(.29, q.x));
+      } else {
+        line = smoothstep(.80, .97, sin(q.y*31.4+n*2.5+q.z))*smoothstep(1.02, .85, q.x);
+        c = mix(c, vec3(.44, .36, .07), line*.62);
+      }
+      spec = .38;
+      g = 30.;
+    } else if(pt<4.5) {
+      c = mix(vec3(.020, .017, .012), vec3(.16, .13, .085), q.x*.5);
+      spec = .5;
+    } else if(pt<5.5) {
+      float r = q.x;
+      c = mix(vec3(.42, .40, .07), vec3(.10, .09, .02), smoothstep(.42, .62, r));
+      c = mix(vec3(.003), c, smoothstep(.17, .22, r));
+      c = mix(c, vec3(.004), smoothstep(.10, .05, abs(vU.y-.5)*(1.+r)-.0)*step(.17, r)*step(r, .55));
+      spec = 1.3;
+      g = 80.;
+    } else {
+      /* Neck: loose skin in folds */
+      float fold = .5+.5*sin(q.x*46.+sin(q.y*12.)*1.5);
+      c = mix(vec3(.034, .040, .017), vec3(.085, .092, .036), n)*(.65+.45*fold);
+      c = mix(c, vec3(.48, .39, .075), smoothstep(.55, .9, sin(q.y*50.27+.6))*.65);
+      N = bump(N, fold*.0009);
+      spec = .3;
     }
-    spec = .35;
-    g = 26.;
     if (vP.y<-.004) {
       c *= exp(vP.y*vec3(3.2, 2.2, 3.6));
       al = exp(vP.y*2.6);
     }
   } else if(vI.x>8.5) {
     /* Kingfisher */
-    float n = fbm(vU.xy*vec2(14., 20.));
-    vec3 bl = mix(vec3(.006, .13, .34), vec3(.02, .36, .52), smoothstep(.3, .7, n));
-    vec3 og = vec3(.62, .19, .03);
-    if (vU.z<.5) {
-      c = mix(og, bl, smoothstep(-.12, .10, vU.w));
-      c = mix(c, vec3(.03, .55, .68), smoothstep(.72, .9, vU.w)*.8);
-    } else if(vU.z<1.5)c = vec3(.004);
-    else if(vU.z<2.5) {
-      c = mix(bl, vec3(.008, .05, .14), smoothstep(.45, 1., vU.x));
-      c += .10*step(.72, h1(floor(vU.xy*vec2(9., 16.))));
-    } else if(vU.z<3.5) {
-      c = mix(vec3(.80, .76, .68), bl, smoothstep(-.42, -.28, vU.w));
-      c = mix(c, og, smoothstep(.22, .1, abs(vU.w-.02))*step(vU.x, .55));
-    } else if(vU.z<4.5)c = vec3(.018, .014, .012);
-    else c = vec3(.62, .68, .72);
-    spec = .6;
-    g = 30.;
+    float pt = vU.w, sheen = pow(1.-max(dot(N, V), 0.), 1.5);
+    vec3 q = vU.xyz;
+    vec3 azure = mix(vec3(.004, .33, .62), vec3(.004, .52, .60), sheen), deep = mix(vec3(.004, .075, .20), vec3(.004, .15, .22), sheen), rust = vec3(.60, .165, .022), cream = vec3(.82, .76, .64);
+    spec = .16;
+    g = 14.;
+    if (pt<.5||pt>2.5&&pt<3.5) {
+      bool hd = pt>1.;
+      float az = abs(q.z);
+      vec2 k = hd?vec2(-q.x*17., (hd&&q.y>.1?q.z:q.y)*15.):vec2(-q.x*12., atan(q.z, q.y)*4.5);
+      vec4 s = scaleAt(k);
+      float e = length(s.xy*vec2(.62, 1.55)), close = 1.-smoothstep(.25, .6, max(fwidth(k.x), fwidth(k.y)));
+      float soft = fbm(q.xy*vec2(9., 26.)+q.z*17.), j = (soft-.5)*.10;
+      if (hd) {
+        /* Blue cap with bright bars, rusty cheek, white flash behind it, blue moustache, white chin */
+        vec3 cap = mix(deep, azure, .85*smoothstep(.55, .95, e)*close*.8+.35*(1.-close));
+        c = cap;
+        float line = .075+.10*smoothstep(.1, -.4, q.x)+j;
+        float cheek = smoothstep(line+.03, line-.03, q.y);
+        c = mix(c, rust, cheek);
+        c = mix(c, cream, cheek*smoothstep(-.24, -.31, q.x+j)*smoothstep(.10, .15, az));
+        c = mix(c, vec3(.010, .010, .012), smoothstep(.050, .034, abs(q.y-.030-.05*(q.x-.3)))*smoothstep(.20, .26, q.x)*smoothstep(.50, .42, q.x)*.9);
+        float bar = q.y+.155+.10*(q.x+.1);
+        c = mix(c, cap*1.1, smoothstep(.075, .05, abs(bar+j))*smoothstep(.36, .22, q.x)*step(.08, az));
+        c = mix(c, cream, smoothstep(-.215, -.26, bar-.155+.02+j));
+        c = mix(c, cap, smoothstep(-.40, -.46, q.x+j)*smoothstep(-.35, -.2, q.y));
+      } else {
+        c = mix(rust*(.85+.35*soft), deep, smoothstep(.14, .24, q.y+j-.12*q.x));
+        c = mix(c, azure*1.25, smoothstep(.19, .11, az+j*.6)*smoothstep(.12, .24, q.y));
+        c = mix(c, cream, smoothstep(.58, .74, q.x+j)*smoothstep(.02, .16, q.y+j)*smoothstep(.50, .40, q.y));
+      }
+      c *= 1.-close*.10*smoothstep(.75, 1., e);
+      /* Down: fine hairs that lie back */
+      float hair = vn(vec2(q.x*16., (hd?q.y:atan(q.z, q.y))*(hd?95.:48.)+q.z*9.));
+      c *= .74+.24*soft+.30*hair;
+      N = bump(N, soft*.0012);
+    } else if(pt<1.5) {
+      c = mix(vec3(.006, .004, .003), vec3(.05, .03, .02), smoothstep(.45, .6, q.x));
+      spec = 1.6;
+      g = 90.;
+    } else if(pt<2.5||pt>7.5) {
+      /* Wing: rows of small dotted coverts, then long flight feathers. u runs to the tip, v from front to back */
+      bool open_ = pt<2.5;
+      float u = q.x, v = q.y;
+      vec2 k = open_?vec2(v*15., u*20.):vec2(u*17., v*9.);
+      vec4 s = scaleAt(k);
+      float e = length(s.xy*vec2(.62, 1.55)), close = 1.-smoothstep(.25, .6, max(fwidth(k.x), fwidth(k.y)));
+      float quill = open_?smoothstep(.40, .46, v+.12*u):smoothstep(.44, .52, u+(v-.5)*(v-.5)*.5);
+      vec3 cover = mix(deep*1.25, azure, smoothstep(.36, .20, length(s.xy-vec2(.95, 0.)))*close);
+      cover *= 1.-close*.25*smoothstep(.8, 1., e);
+      float f = open_?u*17.-v*6.+6.:v*9.+u*1.5, vane = fract(f), shaft = smoothstep(.10, .03, abs(vane-.35));
+      vec3 long_ = mix(vec3(.004, .060, .10), vec3(.008, .20, .27), smoothstep(.0, .9, vane))*(.8+.4*h1(vec2(floor(f), 3.)));
+      long_ = mix(long_, vec3(.012, .012, .014), open_?smoothstep(.55, 1., u)*.7:smoothstep(.6, 1., u)*.75);
+      long_ = mix(long_, vec3(.05, .05, .055), shaft*.5);
+      if (open_&&N.y*sign(uCP.y-vP.y)<-.2)long_ = mix(long_, rust, .6*smoothstep(.55, .2, v));
+      c = mix(cover, long_, quill);
+      if (open_) {
+        /* Feather tips stand apart */
+        float tip = .985-.075*pow(abs(vane-.5)*2., 2.)-(u>.55?.10*smoothstep(.30, .5, abs(vane-.5))*(u-.55)*4.:0.);
+        if (v>tip&&v>.6)discard;
+      }
+      N = bump(N, smoothstep(.0, .3, vane)*smoothstep(1., .7, vane)*(open_?.0003:.0007)*quill);
+      spec = .22;
+    } else if(pt<4.5) {
+      /* Bill: black, with a seam between the halves */
+      c = mix(vec3(.012, .011, .012), vec3(.045, .040, .038), smoothstep(.02, .12, abs(q.z)));
+      c *= 1.-.75*smoothstep(.012, .004, abs(q.y+.062+.03*(q.x-.5)/1.22));
+      spec = .55;
+      g = 40.;
+    } else if(pt<5.5) {
+      c = mix(vec3(.30, .34, .36), vec3(.62, .66, .66), smoothstep(.05, -.08, q.y));
+      c = mix(c, vec3(.06, .09, .08), smoothstep(.03, .09, q.y));
+      c = mix(c, vec3(.004), smoothstep(.03, .02, length(q.xy-vec2(.38, .02))));
+      spec = 1.1;
+      g = 30.;
+    } else if(pt<6.5) {
+      float f = q.y*7., vane = fract(f);
+      c = mix(deep, azure, .25+.35*vane)*(.8+.4*h1(vec2(floor(f), 9.)));
+      c = mix(c, vec3(.01, .02, .04), smoothstep(.75, 1., q.x)*.6);
+    } else {
+      c = vec3(.58, .080, .022)*(.75+.35*step(.45, fract(q.x*7.)));
+      spec = .3;
+    }
   } else {
     /* Dragonfly wing: clear, with veins */
     float e = vU.x, a = vU.y;

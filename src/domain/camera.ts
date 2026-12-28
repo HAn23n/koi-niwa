@@ -41,7 +41,7 @@ export function camHit(px: number, py: number, h = 0): number[] | null {
   return [cam.p[0] + d[0] * t, cam.p[2] + d[2] * t];
 }
 
-function camPix(x: number, y: number, z: number) {
+export function camPix(x: number, y: number, z: number) {
   const X = x - cam.p[0],
     Y = y - cam.p[1],
     Z = z - cam.p[2],
