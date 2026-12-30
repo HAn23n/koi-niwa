@@ -158,6 +158,8 @@ export function used(layout: Layout): number; // triangles
 
 กฎที่ชื่อฟังก์ชันไม่ได้บอก:
 
+- ทิศด้านหน้า: +z, +x, −z, −x สำหรับ `turn` 0, 1, 2, 3 ตรงกับ `turned()` ใน Task 4
+- `itemY`: บนสะพานคือ `BRIDGE_Y` บนช่องน้ำคือ 0 นอกนั้น `max(0.01, ground(กลางฐาน))` ใช้ `ground()` กับช่องน้ำไม่ได้ เพราะลึกถึง −0.6 หินจะจมหาย
 - `bank`: ทุกช่องของฐานเป็นดิน และแถวช่องที่ติดด้านหน้า (ด้าน +z ก่อนหมุน) เป็นน้ำทั้งแถว `heldCells` นับแถวหน้านี้ด้วย ไม่อย่างนั้นการถมน้ำหน้ากระบอกไม้ไผ่จะทำให้มันหายตอนโหลดใหม่
 - `bridge`: มีช่องน้ำอย่างน้อยหนึ่งช่อง และแถวปลายอย่างน้อยหนึ่งด้านเป็นดินทั้งแถว
 - ของที่มี `onBridge` วางได้เมื่อทุกช่องอยู่บนสะพานเดียวกันและไม่มีของบนสะพานทับ
@@ -267,7 +269,7 @@ export const SAVE_VERSION = 3;
 interface SaveFile { …; garden: Layout | null; gardenPets: Pet[] | null } // null until the plot was first opened
 /** Opens the garden the link asks for, or the one the record names, and fills it from the record. */
 export function loadSave(wanted?: 'classic' | 'mine'): void;
-export function importSave(file: Blob): Promise<{ reload: boolean }>;
+export function importSave(file: Blob): Promise<void>; // writes the file's record; the caller loads the page anew
 export function leavePage(): void;                   // writes, then refuses every later save of this page
 // actions.ts
 export function openPlace(kind: 'classic' | 'mine'): void; // saves, leaves the page, loads it without ?place=
@@ -275,8 +277,8 @@ export function openPlace(kind: 'classic' | 'mine'): void; // saves, leaves the 
 
 - `snapshot` เขียนส่วนของสวนที่เปิดอยู่จากของจริง และส่วนของอีกสวนจากเซฟที่อยู่ใน localStorage **ขณะนั้น** ถ้าอ่านไม่ได้ใช้ค่าที่โหลดมาตอนเปิดหน้า วิธีนี้แก้ทั้งค่าที่ `leaveOutClassic` เขียนทับและการเปิดสองแท็บ เลือกฝั่งจาก `place.kind` ไม่ใช่ `settings.place` เพราะสองค่านี้ต่างกันช่วงก่อนโหลดหน้าใหม่
 - Migration `2`: เพิ่ม `garden: null, gardenPets: null` สวนตัวอย่างใส่ตอนเปิดครั้งแรก จึงได้ตัวอย่างรุ่นล่าสุดเสมอ
-- ไฟล์นำเข้าที่ `version < 3` ไม่แตะ `garden` และ `gardenPets` ที่มีอยู่
-- `importSave` ตอบ `reload: true` เมื่อเปิดสวนใหม่อยู่หรือไฟล์ระบุ `place: 'mine'` กรณีนั้นเขียนข้อมูลของไฟล์ลง localStorage โดยตรง แล้วกันการบันทึกอื่นจนหน้าโหลดใหม่ (`pagehide` และ `saveSoon` ที่ค้างอยู่) กรณีอื่นทำงานเหมือนวันนี้
+- ไฟล์นำเข้าที่ `garden` หรือ `gardenPets` ว่าง ไม่แทนที่ของที่เก็บอยู่ ครอบทั้งไฟล์รุ่นเก่าและไฟล์จากเครื่องที่ไม่เคยเปิดสวนใหม่
+- การนำเข้ามีทางเดียวทุกสวน: ตรวจไฟล์ด้วยตัวอ่านเดิม เขียนลง localStorage โดยตรงด้วย `version: SAVE_VERSION` กันการบันทึกอื่นของหน้านี้ (`pagehide` และ `saveSoon` ที่ค้าง) แล้วโหลดหน้าใหม่ ต้องยกเลขรุ่นเอง เพราะ `migrate()` ไม่ยกให้ ไม่อย่างนั้นไฟล์รุ่น 1 จะผ่าน migration ซ้ำแล้วสมุดสะสมว่าง ค่าเสียงยังเป็นของเครื่องนี้เหมือนเดิม ข้อความ "นำเข้าแล้ว" เลิกใช้ และเพิ่ม e2e นำเข้าไฟล์หนึ่งข้อ เพราะวันนี้ยังไม่มี
 - `main.tsx` ส่ง `?place=` ให้ `loadSave` ซึ่งตั้ง `settings.place` และเรียก `openPlot(layout)` เอง จึงสร้างบ่อครั้งเดียวจากสวนที่บันทึกไว้
 - `saveTier` และ `loadTier` ใช้กุญแจแยกตามสวน `resetSettings` คง `place` ไว้
 - แท็บปลาใช้ `gardenFishN` ในสวนใหม่ ปุ่มส่งออก/นำเข้ากลับมาใช้ได้ แท็บสวนมีตัวเลือก "สวนดั้งเดิม / Classic garden" กับ "สวนของฉัน / My garden" เห็นเฉพาะใน branch นี้เพราะยังไม่ push
@@ -290,7 +292,10 @@ it('keeps what another tab saved for the other garden', …);
   // write a record with another garden into localStorage after loadSave, then saveNow from the classic garden → that garden is still there
 it('brings back the garden and its fish', …);
 it('upgrades a record of version 2 without a garden, and keeps its fish', …);
-it('imports a file from before the plot without losing the plot', …);
+it('imports the garden of a file while the classic garden is open', …);      // import → loadSave('mine') → the garden and fish of the file
+it.each([1, 2, 3])('imports a version %i file without a garden and keeps the one stored', …);
+it('imports a version 1 file with the days of its book, also after a reload', …);
+it('keeps the sound setting of this device', …);
 it('imports a garden, and nothing saved later replaces it before the page loads', …); // importSave → saveSoon + flushSave → record equals the file
 it('restores the defaults without leaving the garden or emptying it', …);
 it('opens the garden the record names, and falls back to classic on nonsense', …);
@@ -307,7 +312,7 @@ it('opens the garden the record names, and falls back to classic on nonsense', �
 
 - Create: `src/scenes/items/index.ts`, `src/scenes/items/plants.ts`, `src/scenes/items/decorations.ts`
 - Modify: `src/engine/shaders/{chunks,solid}.ts`, `src/engine/{uniforms,scene}.ts`, `src/scenes/plot.ts`
-- Test: `tests/unit/items.test.ts`, `tests/visual/plotItems.spec.ts`
+- Test: `tests/unit/items.test.ts`, `tests/visual/plotItems.spec.ts`, `tests/leaks/leaks.spec.ts`
 
 **Interfaces (Produces):**
 
@@ -345,7 +350,7 @@ vec3 turned(vec3 q) { return vec3(uTurn.x*q.x+uTurn.y*q.z, q.y, uTurn.x*q.z-uTur
 - ใบของทุกโมเดลผ่าน `shuffleByTwig` ด้วยเลขสุ่มของตัวเอง เพราะ `drawBin` วาดใบชุดแรกตามสัดส่วน เงาสะท้อนใช้ครึ่งเดียวและตอนกล้องขยับใช้ 25–35% ถ้าไม่สลับ พุ่มจะแหว่งข้างเดียว
 - พุ่ม: แกนทรงโดมจาก `lathe` สีเข้ม (วัสดุ 2.97 แบบใหม่หมายเลข 10 "dark foliage") หุ้มด้วยใบชนิด 0 จาก `leafBatch(3, 1, …)` โครงการวางใบใช้แบบเดียวกับ `clump` ใน `corner.ts` แต่ไม่แก้ไฟล์นั้น
 - สนามมอส: ในส่วน `m<.5` ของ `solidProgram` ผสม `mossC(vP)` ตาม `uFree` สวนเดิมมี `uFree = 0` จึงได้ค่าเดิม
-- ลบ `buildPlants`, `plants`, `SQUARE` และ `TRIES` ออกจาก `scenes/plot.ts`
+- ลบ `buildPlants`, `plants`, `SQUARE` และ `TRIES` ออกจาก `scenes/plot.ts` เทสต์ leaks ที่นับ buffer เกิน 100 จากใบเหล่านี้ เปลี่ยนเป็นตรวจว่า `plotScene().ground` มีสามเหลี่ยม แล้วรัน `npx playwright test --project=leaks -g "new plot"`
 
 - [ ] **Step 1:** เขียน `tests/unit/items.test.ts`:
 
@@ -431,7 +436,7 @@ export function nearestLights(layout: Layout, x: number, z: number): { at: numbe
 export const lotusPart: (pad: number) => { first: number; count: number }; // indices of one pad in lotusMesh
 ```
 
-- โคมทุกดวงเรืองในตัวและมีดวงแสงลอย (`glow`) แสงที่ลงพื้นใช้ช่อง 0–5 ช่อง 6–7 เป็นของโคมอธิษฐาน ความสว่างคูณ `clamp((d7 − d) / 0.8, 0, 1)` เมื่อ `d7` คือระยะของดวงที่เจ็ด การเลื่อนกล้องจึงไม่ทำให้แสงกระพริบ
+- โคมทุกดวงเรืองในตัวและมีดวงแสงลอย (`glow`) แสงที่ลงพื้นใช้ช่อง 0–5 ช่อง 6–7 เป็นของโคมอธิษฐาน โคมลอยน้ำในสวนใหม่เรืองในตัวอย่างเดียว ไม่ใช้ช่องแสง ความสว่างคูณ `clamp((d7 − d) / 0.8, 0, 1)` เมื่อ `d7` คือระยะของดวงที่เจ็ด การเลื่อนกล้องจึงไม่ทำให้แสงกระพริบ
 - `light.lampK` วันนี้เป็น 0 เมื่อ `lamps` และ `floatLamps` ปิด ในสวนใหม่ให้ติดตามเวลาเสมอ
 - ใบบัว: แต่ละใบส่ง `uPad` ที่มีตำแหน่งของใบนั้นในช่องของรูปทรงที่เลือก แล้ววาดเฉพาะช่วง index ของรูปทรงนั้น `lilyPad` ใช้รูปทรง 1, 2, 6 และ `lotus` ใช้ 0, 5, 7 เลือกจาก `hash(x, z)` ของช่อง ใบจึงไม่เปลี่ยนรูปเมื่อลบใบอื่น การลอยตามคลื่นใช้โค้ดเดิม วาดใน `drawFloating` ทั้งภาพ เงาสะท้อน และเงาก้นบ่อ
 - กระบอกไม้ไผ่: `leaveOutClassic` ตั้ง `settings.shishi` ตามว่ามีของชิ้นนี้ในสวนหรือไม่ `buildShi` ปั้นรอบจุดศูนย์กลางในสวนใหม่แล้ววาดด้วย `uAt`/`uTurn` เลื่อนไปด้านหน้า 0.12 ม. ให้ปากกระบอกพ้นฝั่ง ส่วนคลื่นและเสียงใน `domain/shishi.ts` ใช้ตำแหน่งที่แปลงด้วยมุมเดียวกัน
@@ -447,7 +452,7 @@ it('drips where the bamboo points, for all four turns', …);             // dro
 ```
 
 - [ ] **Step 2:** รันแล้วไม่ผ่าน แก้จนผ่าน เพิ่มเทสต์ว่า `built` กับสามแบบนี้รวมกันเท่ากับ `ITEM_IDS` และ `weight` ของสามแบบเท่ากับจำนวนสามเหลี่ยมที่วาดจริง (ใบบัวใช้รูปทรงที่หนักสุด)
-- [ ] **Step 3:** ถ่ายภาพกลางคืนที่มีโคม 10 ดวง กับภาพบ่อที่มีใบบัว บัว โทริอิ กก และกระบอกไม้ไผ่
+- [ ] **Step 3:** ถ่ายภาพกลางคืนที่มีโคม 10 ดวง กับภาพบ่อที่มีใบบัว บัว โทริอิ และกก กับกระบอกไม้ไผ่ครบสี่มุมหมุน ดูว่าปากกระบอกหันลงน้ำทุกมุม
 - [ ] **Step 4:** commit `Bring lamps, lily pads and the bamboo to the plot`
 
 ### Task 8: สถานะของโหมดจัดสวน
@@ -529,6 +534,7 @@ it('selects the nearest of two items behind each other', …);
 **Interfaces:** Consumes: Task 8, `drawPlaced` Produces: `drawGrid(): void`, `handleEdit(kind: 'down' | 'move' | 'up' | 'cancel', e: PointerEvent): boolean` (true = โหมดจัดสวนใช้ event นี้แล้ว กล้องไม่ต้องทำ)
 
 - `drawGrid` เรียกใน `drawWater` หลัง `mainProgram` และก่อนย่อขยายลงจอ เป็นสามเหลี่ยมเต็มจอที่ยิงรังสีลงระนาบ y = 0 ด้วย `rayOf` เดิม ระนาบเดียวกับ `camHit` ช่องสีจึงอยู่ใต้เมาส์พอดี เส้นตาราง 0.25 เมตรบางมากและหนาขึ้นทุก 1 เมตร จางลงเมื่อซูมออก สีช่องอ่านจาก texture 64 × 48 ที่อัปโหลดเมื่อ `edit.version` เปลี่ยน
+- ซ่อน grid ตรงที่ของในชั้นสวนสูงเกิน 0.2 เมตร โดยเทียบกับ depth texture ของ `targets.garden` ไม่อย่างนั้นเส้นจะพาดทับพุ่มและโคม ผิวน้ำไม่มี depth จึงยังเห็น grid
 - สีไม่ใช่สัญญาณเดียว: ช่องที่วางไม่ได้มีลายทแยง
 - ของในมือวาดใน `drawMovingScenery` ไม่มีเงา `edit.lifted` ไม่อยู่ใน `gardenSlices` และเงา ตั้ง `shadow.dirty` ตอนยกและวาง
 
@@ -626,7 +632,7 @@ it('keeps every classic position', …); // values recorded from main with a see
 - สวนตัวอย่าง: บ่อจาก `starterCells()` กับของราว 45 ชิ้นรอบบ่อใหญ่ มีพุ่มอย่างน้อย 18 สะพานหนึ่ง โคมสี่ ใบบัวห้า โทริอิ กระบอกไม้ไผ่ ทางเดิน และรั้ว ใช้งบไม่เกิน 15% และเว้นที่ว่างฝั่งหนึ่งไว้ให้แต่งต่อ
 
 - [ ] **Step 1:** เทสต์ `the sample garden obeys its own rules`: `parseLayout(SAMPLE)` เท่ากับ `SAMPLE` และ `used(SAMPLE) <= 0.15 * BUDGET` รันแล้วไม่ผ่าน จัดสวนจนผ่าน ส่งภาพให้เจ้าของดู
-- [ ] **Step 2:** Leaks: `building for hours stays flat` วางของครบทุกแบบแล้วลบหนึ่งรอบเพื่อให้โมเดลถูกสร้าง จดจำนวนวัตถุการ์ดจอ จากนั้นวาง ย้าย ลบ ขุด ถม และย้อน 200 รอบ จำนวนต้องเท่าเดิม และ `dispose` แล้วเหลือ 0 แก้ `toBeGreaterThan(100)` ในเทสต์เดิมให้ตรวจว่าสวนตัวอย่างถูกวาดจริงแทน
+- [ ] **Step 2:** Leaks: `building for hours stays flat` วางของครบทุกแบบแล้วลบหนึ่งรอบเพื่อให้โมเดลถูกสร้าง จดจำนวนวัตถุการ์ดจอ จากนั้นวาง ย้าย ลบ ขุด ถม และย้อน 200 รอบ จำนวนต้องเท่าเดิม และ `dispose` แล้วเหลือ 0
 - [ ] **Step 3:** Recovery: `a lost graphics context brings back the edited garden` ขุดบ่อและวางพุ่ม ทำให้ context หาย แล้วกู้คืน ภาพก่อนและหลังต้องเท่ากัน และแก้สวนต่อได้
 - [ ] **Step 4:** วาด `plot-*.jpg` ใหม่ด้วยตัววาดซอฟต์แวร์ ดูทุกภาพ และตรวจด้วย `git status` ว่าไม่มีภาพอื่นเปลี่ยน
 - [ ] **Step 5:** รัน `npm run test:e2e`, `npm run test:visual` และ `npm run test:leaks` ทั้งหมด จดผลและภาพที่ต่างตามที่เกิดจริง
