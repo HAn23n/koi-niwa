@@ -25,6 +25,8 @@ export interface Events {
   grownUp: [name: string];
   wishInk: [text: string, slot: number, color: number];
   wishesChanged: [];
+  /** The player's garden was laid out differently; `water` tells whether its ponds changed too. */
+  gardenChanged: [water: boolean];
   found: [id: BookId];
   breath: [];
   calmDone: [];

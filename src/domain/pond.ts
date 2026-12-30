@@ -123,18 +123,48 @@ const CLASSIC: Shore = {
 };
 let shore = CLASSIC;
 
-/** Swaps the pond for others; `null` brings the classic one back. */
+type Circle = readonly [x: number, z: number, r: number];
+/** Rocks and posts standing in the ponds of the plot. The classic garden's are written out where they matter. */
+let obstacles: readonly Circle[] = [];
+export const setObstacles = (list: readonly Circle[]) => {
+  obstacles = list;
+};
+/** Metres to the nearest rock or post, negative inside it. */
+const besideRocks = (x: number, z: number) => {
+  let d = Infinity;
+  for (const [ox, oz, r] of obstacles) d = Math.min(d, Math.hypot(x - ox, z - oz) - r);
+  return d;
+};
+
+type Stage = { x: number; z: number; r: number };
+let middle: Stage | null = null;
+/** The point of the largest basin furthest from its shore, and how far that is. Only for the plot. */
+export const stage = () => {
+  if (!middle) {
+    const { spots } = shore.basins.reduce((a, b) => (b.area > a.area ? b : a));
+    middle = { x: 0, z: 0, r: 0 };
+    for (const [x, z] of spots) {
+      const r = shoreDist(x, z);
+      if (r > middle.r) middle = { x, z, r };
+    }
+  }
+  return middle;
+};
+
+/** Swaps the pond for others, without anything standing in them; `null` brings the classic one back. */
 export const setShore = (s: Shore | null) => {
   shore = s ?? CLASSIC;
+  obstacles = [];
+  middle = null;
 };
 export const basins = () => shore.basins;
 
-/** The basin at a point, or 0. The classic garden has one pond and does not number it. */
+/** The basin at a point, or 0, also inside a rock. The classic garden has one pond and does not number it. */
 export function basinAt(x: number, z: number) {
   const { x0, z0, w, h, nx, nz, basin } = shore,
     i = Math.floor(((x - x0) / w) * nx),
     j = Math.floor(((z - z0) / h) * nz);
-  return !basin || i < 0 || j < 0 || i >= nx || j >= nz ? 0 : basin[j * nx + i];
+  return !basin || i < 0 || j < 0 || i >= nx || j >= nz || besideRocks(x, z) < 0 ? 0 : basin[j * nx + i];
 }
 
 function sample(d: Float32Array, x: number, z: number) {
@@ -157,10 +187,36 @@ const inOpenWater = (x: number, z: number) => {
 
 /** How much room there is on the water: to the shore, the turtle's rock and the posts of the gate. */
 export function clearance(x: number, z: number) {
-  if (shore !== CLASSIC) return shoreDist(x, z);
+  if (shore !== CLASSIC) return Math.min(shoreDist(x, z), besideRocks(x, z));
   let d = Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.24);
   if (settings.torii) for (const q of TORII_POSTS) d = Math.min(d, Math.hypot(x - q[0], z - q[2]) - 0.035);
   return d;
+}
+
+const besideNone = ([x, z]: number[]) => besideRocks(x, z) > 0.2;
+
+/** The basins where a fish can turn round beside the rocks, or all of them when none is left. */
+export const roomyBasins = () => {
+  const roomy = shore.basins.filter((b) => b.spots.some(besideNone));
+  return roomy.length ? roomy : shore.basins;
+};
+
+/** The point of a basin with the most water around it, for one that rocks have filled. */
+function widestGap(id: number) {
+  const { x0, z0, w, h, nx, nz, swim, basin } = shore;
+  let best = [0, 0],
+    most = -Infinity;
+  for (let o = 0; o < swim.length; o++) {
+    if (basin![o] !== id) continue;
+    const x = x0 + (((o % nx) + 0.5) / nx) * w,
+      z = z0 + ((((o / nx) | 0) + 0.5) / nz) * h,
+      room = Math.min(swim[o], besideRocks(x, z));
+    if (room > most) {
+      most = room;
+      best = [x, z];
+    }
+  }
+  return best;
 }
 
 /** Somewhere with room for a fish: in one basin, or anywhere, larger ponds more often. */
@@ -168,8 +224,14 @@ export function randomSpot(basin = 0): number[] {
   if (shore !== CLASSIC) {
     const { basins } = shore;
     let at = Math.random() * basins.reduce((n, b) => n + b.area, 0);
-    const { spots } = basins.find((b) => (basin ? b.id === basin : (at -= b.area) < 0)) ?? basins[0];
-    return spots[(Math.random() * spots.length) | 0];
+    const { id, spots } = basins.find((b) => (basin ? b.id === basin : (at -= b.area) < 0)) ?? basins[0],
+      from = (Math.random() * spots.length) | 0;
+    // From there on to the next one that is not in or beside a rock.
+    for (let k = 0; k < spots.length; k++) {
+      const spot = spots[(from + k) % spots.length];
+      if (besideNone(spot)) return spot;
+    }
+    return widestGap(id);
   }
   for (let k = 0; k < 200; k++) {
     const x = rand(POOL_X0, POOL_X1),
@@ -233,10 +295,11 @@ export const SNOWMAN_SPOTS = [
 /* The rock where the turtle basks */
 export const ROCK = toWorld(1118, 935);
 
-/** Room for a fish: to the shore, or to the turtle's rock. */
+/** Room for a fish: to the shore, to the turtle's rock, or to what stands in the ponds of the plot. */
 export const swimDist = (x: number, z: number) => {
   const d = sample(shore.swim, x, z);
-  return settings.turtle && shore === CLASSIC ? Math.min(d, Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2) : d;
+  if (shore !== CLASSIC) return Math.min(d, besideRocks(x, z));
+  return settings.turtle ? Math.min(d, Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2) : d;
 };
 
 /* Every place a lamp can stand. The first ones are used first. */

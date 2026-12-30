@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fish, pond, setFish, stepFish, syncFry } from '@/domain/fish';
-import { emptyCells } from '@/domain/garden/cells';
+import { emptyCells, starterCells } from '@/domain/garden/cells';
 import { followOrbit, setView, updateRect, viewport, worldToScreen } from '@/domain/camera';
 import { tap } from '@/domain/interactions';
 import { moveOrbit } from '@/domain/garden/orbit';
-import { closePlot, openPlot } from '@/domain/garden/plot';
+import { encodeCells } from '@/domain/garden/layout';
+import { closePlot, garden, openPlot } from '@/domain/garden/plot';
 import { pets } from '@/domain/pets';
 import { basinAt, basins, shoreDist } from '@/domain/pond';
 import { DEFAULTS, settings } from '@/domain/settings';
@@ -72,8 +73,9 @@ it('ignores food in the stream, whichever pond it lives in', () => {
   expect(basinAt(food.x, food.z)).toBe(0);
 });
 it('uses the starter ponds when none can hold a fish', () => {
-  openPlot(emptyCells());
+  openPlot({ water: encodeCells(emptyCells()), items: [] });
   expect(basins()).toHaveLength(2);
+  expect(garden).toEqual({ layout: { water: encodeCells(starterCells()), items: [] }, cells: starterCells() });
 });
 it('makes rings where the drop fell', () => {
   drops.length = 0;

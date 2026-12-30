@@ -5,7 +5,9 @@ import { pets } from '@/domain/pets';
 import { settings } from '@/domain/settings';
 import { forget } from '@/engine/mesh';
 import { shadow } from '@/engine/shadow';
+import { reloadShore } from '@/engine/water';
 import { inkText } from '@/scenes/actors/lamps';
+import { reshapeGround } from '@/scenes/plot';
 import { saveSoon } from '@/services/storage';
 import { on } from '@/domain/events';
 import { publishDark } from './applySettings';
@@ -33,6 +35,15 @@ export function connectEvents() {
     }),
     on('wishInk', inkText),
     on('wishesChanged', () => forget('lamp')),
+    on('gardenChanged', (water) => {
+      if (water) {
+        reshapeGround();
+        reloadShore();
+      }
+      // Also has the whole garden layer drawn again.
+      shadow.dirty = true;
+      saveSoon();
+    }),
     on('petsChanged', saveSoon),
     on('fed', publishPets),
     on('grownUp', (name) => toast({ kind: 'grownUp', name })),

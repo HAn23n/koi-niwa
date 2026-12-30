@@ -2,7 +2,7 @@
 import { place } from '@/domain/place';
 import { shoreDist } from '@/domain/pond';
 import { drops, world } from '@/domain/world';
-import { type Program, bindTex, fbo, gl, quad, register, tex } from '@/engine/gpu';
+import { type Program, bindTex, fbo, gl, gpuReady, quad, register, tex } from '@/engine/gpu';
 import { simProgram } from '@/engine/shaders/waves';
 import { clamp } from '@/shared/math';
 
@@ -42,6 +42,14 @@ export const water = register({
     this.fbo = [];
   },
 });
+
+/** Draws the map of the shore again after the ponds changed. A lost one is made anew in `create`. */
+export function reloadShore() {
+  if (!gpuReady()) return;
+  const { w, h, d } = shoreMap();
+  gl.bindTexture(gl.TEXTURE_2D, water.shore);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+}
 
 /** Flattens the surface. */
 function calmWater() {

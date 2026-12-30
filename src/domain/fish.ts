@@ -1,12 +1,12 @@
 /** How the koi swim, feed, avoid each other and raise their fry. */
 import { found } from '@/domain/book';
 import { GROWN, grown, petLength, pets } from '@/domain/pets';
-import { basinAt, basins, randomSpot, swimDist } from '@/domain/pond';
+import { basinAt, randomSpot, roomyBasins, swimDist } from '@/domain/pond';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { ripple, world } from '@/domain/world';
 import { emit } from '@/domain/events';
-import { TAU, clamp, rand, wrapAngle } from '@/shared/math';
+import { TAU, clamp, mix, rand, wrapAngle } from '@/shared/math';
 import { toWorld } from '@/shared/projection';
 
 export interface Fish {
@@ -62,11 +62,11 @@ const START = [
 ];
 
 /** The basin with the most room for one more. */
-const roomiest = () => {
+const roomiest = (living = (id: number) => fish.filter((f) => f.home === id).length) => {
   let best = 0,
     least = Infinity;
-  for (const { id, area } of basins()) {
-    const crowd = fish.filter((f) => f.home === id).length / area;
+  for (const { id, area } of roomyBasins()) {
+    const crowd = living(id) / area;
     if (crowd < least) {
       least = crowd;
       best = id;
@@ -249,6 +249,69 @@ function stayInWater(f: Fish, dt: number) {
     push = room * Math.min(1, dt * 8);
   f.x += (gx / g) * push;
   f.z += (gz / g) * push;
+}
+
+/** Puts a fish down whole somewhere in its basin, bent if the pond asks for it, so that its tail is not on land. */
+function moveHome(f: Fish) {
+  let most = -Infinity;
+  for (let k = 0; k < 60 && most < 0.05; k++) {
+    const [x, z] = randomSpot(f.home),
+      a = rand(0, TAU),
+      turn = rand(-0.085, 0.085),
+      sx = [x],
+      sz = [z];
+    let room = swimDist(x, z);
+    for (let j = 1; j < SPINE; j++) {
+      sx.push(sx[j - 1] - (Math.cos(a + turn * j) * f.L) / (SPINE - 1));
+      sz.push(sz[j - 1] - (Math.sin(a + turn * j) * f.L) / (SPINE - 1));
+      room = Math.min(room, swimDist(sx[j], sz[j]));
+    }
+    if (room <= most) continue;
+    most = room;
+    Object.assign(f, { x, z, a, bend: 0 });
+    f.sx.set(sx);
+    f.sz.set(sz);
+  }
+}
+
+/**
+ * Gives every fish the basin it is in, after the ponds or the rocks changed: basins are numbered anew each time. Fish
+ * left on land or in a rock move to the pond with the most room. `spread` shares all of them out by the size of the
+ * ponds, moving no more than it must.
+ */
+export function settleFish(spread = false) {
+  for (const f of fish) f.home = basinAt(f.x, f.z);
+  if (spread) {
+    const share: Record<number, number> = {};
+    for (let n = fish.length; n--;) {
+      const id = roomiest((b) => share[b] ?? 0);
+      share[id] = (share[id] ?? 0) + 1;
+    }
+    for (const f of fish) if (!(share[f.home]-- > 0)) f.home = 0;
+  }
+  for (const f of fish) {
+    if (!f.home) {
+      f.home = roomiest();
+      moveHome(f);
+      f.goal = randomSpot(f.home);
+    } else if (basinAt(f.goal[0], f.goal[1]) !== f.home) f.goal = randomSpot(f.home);
+  }
+  for (const f of pond.fry) {
+    const m = fish.find((o) => o.id === f.mom);
+    if (!m) continue;
+    f.home = m.home;
+    if (basinAt(f.x, f.z) === m.home) continue;
+    // Along her back, where there is water for sure.
+    const j = 3 + f.slot * 3;
+    for (let k = 0; k < SPINE; k++) {
+      const at = j + (k * f.L) / m.L,
+        o = at | 0;
+      f.sx[k] = mix(m.sx[o], m.sx[o + 1], at - o);
+      f.sz[k] = mix(m.sz[o], m.sz[o + 1], at - o);
+    }
+    const a = Math.atan2(m.sz[j - 1] - m.sz[j], m.sx[j - 1] - m.sx[j]);
+    Object.assign(f, { x: f.sx[0], z: f.sz[0], a, bend: 0 });
+  }
 }
 
 export function syncFry() {

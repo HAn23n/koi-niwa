@@ -42,6 +42,7 @@ async function openStill(page: Page, scene: Partial<Settings> = {}, ponds: numbe
             'domain/update',
             'domain/world',
             'domain/garden/cells',
+            'domain/garden/layout',
             'domain/garden/orbit',
             'domain/garden/plot',
             'engine/renderer',
@@ -56,7 +57,7 @@ async function openStill(page: Page, scene: Partial<Settings> = {}, ponds: numbe
       Object.assign(window, { m });
       const cells = dig.length ? m.emptyCells() : m.starterCells();
       for (const [x, zz, radius] of dig) m.paint(cells, x, zz, radius, 1);
-      m.openPlot(cells);
+      m.openPlot({ water: m.encodeCells(cells), items: [] });
       Object.assign(m.settings, patch);
       m.startPond(canvas, m.createOverlay);
       await new Promise<void>((done) => {
