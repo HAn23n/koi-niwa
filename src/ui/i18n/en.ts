@@ -21,6 +21,13 @@ export const en: Messages = {
     prefs: 'Settings',
     book: 'Collection',
   },
+  plot: {
+    controls: 'Garden view',
+    turnLeft: 'Turn left',
+    turnRight: 'Turn right',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+  },
   off: 'Off',
   none: 'None',
   animals: (n) => String(n),

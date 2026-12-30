@@ -5,6 +5,7 @@ import { breath, breathStart, breathStop } from '@/domain/breath';
 import { cam, viewport } from '@/domain/camera';
 import { launchFireworks } from '@/domain/fireworks';
 import { refreshPet } from '@/domain/fish';
+import { turnPlot, zoomPlot } from '@/domain/garden/orbit';
 import { raftClear } from '@/domain/leaves';
 import { parseMusicLink } from '@/domain/musicLink';
 import { type Pet, pets } from '@/domain/pets';
@@ -137,3 +138,7 @@ export async function uploadSave(file: Blob) {
   session.audio?.sync();
   session.refreshWeather?.();
 }
+
+/** Turns the player's own garden by an angle in radians, and brings it nearer or takes it further away. */
+export const turnView = (by: number) => turnPlot(by);
+export const zoomView = (factor: number) => zoomPlot(factor);

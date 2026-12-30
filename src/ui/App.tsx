@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { escape, toggleInterface, toggleSound } from '@/app/actions';
 import { FEATURES } from '@/app/features';
 import { startPond } from '@/app/pond';
+import { place } from '@/domain/place';
 import type { WallpaperId } from '@/services/wallpaper';
 import { Corner } from './components/Corner';
 import { Dock } from './components/Dock';
@@ -9,6 +10,7 @@ import { FocusTimer } from './components/FocusTimer';
 import { LinkPlayer } from './components/LinkPlayer';
 import { Breathing, StatusScreen, ToastMessage, Veil } from './components/Messages';
 import { Panel } from './components/Panel';
+import { PlotControls } from './components/PlotControls';
 import { StatsLine } from './components/StatsLine';
 import { Wallpaper } from './components/Wallpaper';
 import { useMessages } from './i18n';
@@ -51,6 +53,7 @@ export function App() {
       {ready && (
         <>
           <Corner />
+          {place.kind === 'mine' && <PlotControls />}
           {tab && !hidden && !calm && <Panel tab={tab} onWallpaper={setWallpaper} />}
           <Dock />
           {FEATURES.focusTimer && <FocusTimer />}

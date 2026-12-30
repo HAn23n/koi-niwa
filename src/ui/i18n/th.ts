@@ -20,6 +20,13 @@ export const th = {
     prefs: 'ตั้งค่า',
     book: 'สมุดสะสม',
   },
+  plot: {
+    controls: 'มุมมองสวน',
+    turnLeft: 'หมุนซ้าย',
+    turnRight: 'หมุนขวา',
+    zoomIn: 'ซูมเข้า',
+    zoomOut: 'ซูมออก',
+  },
   off: 'ปิด',
   none: 'ไม่มี',
   animals: (n: number) => `${n} ตัว`,

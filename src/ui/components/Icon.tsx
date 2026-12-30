@@ -131,6 +131,10 @@ const PATHS = {
   next: <path d="M6 6v12l9-6ZM18 6v12" />,
   back: <path d="M14.5 5.5 8 12l6.5 6.5" />,
   forward: <path d="M9.5 5.5 16 12l-6.5 6.5" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  turnLeft: <path d="M5 5v5h5M5.6 10a7.5 7.5 0 1 1-.6 5" />,
+  turnRight: <path d="M19 5v5h-5M18.4 10a7.5 7.5 0 1 0 .6 5" />,
   play: <path d="M8 5.5v13l11-6.5Z" />,
   pause: <path d="M8 6v12M16 6v12" />,
 } satisfies Record<string, ReactNode>;

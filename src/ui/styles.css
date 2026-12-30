@@ -86,6 +86,24 @@ svg.i {
     visibility 0.35s,
     background 0.2s;
 }
+/* The view of the player's own garden: on the left edge, clear of the frame rate and the music player above. */
+.plot-controls {
+  position: fixed;
+  z-index: 1;
+  left: calc(14px + env(safe-area-inset-left));
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 8px;
+}
+.plot-controls button {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--pane);
+}
 .sound-button[aria-pressed='true'] {
   background: var(--sel);
   color: var(--ink);
@@ -129,6 +147,7 @@ svg.i {
 @media (hover: hover) {
   .dock button:hover:not([aria-expanded='true']),
   .corner button:hover:not([aria-pressed='true']),
+  .plot-controls button:hover,
   .tile:hover:not([aria-pressed='true']),
   .chip:hover:not(:disabled) {
     background: rgba(241, 234, 216, 0.13);
@@ -416,6 +435,7 @@ input[type='range']::-moz-range-thumb {
 }
 .app[data-hidden] .book-button,
 .app[data-calm] .corner,
+.app[data-calm] .plot-controls,
 .app[data-calm] .dock {
   opacity: 0;
   visibility: hidden;
@@ -1435,6 +1455,7 @@ input[type='range']::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
 }
 .app[data-hidden] .dock,
+.app[data-hidden] .plot-controls,
 .app[data-hidden] .lang-button,
 .app[data-hidden] .sound-button {
   opacity: 0;
@@ -1545,6 +1566,13 @@ input[type='range']::-moz-range-thumb {
   .corner {
     right: calc(8px + env(safe-area-inset-right));
     top: 8px;
+  }
+  /* The dock has the left edge here. */
+  .plot-controls {
+    left: auto;
+    right: calc(8px + env(safe-area-inset-right));
+    top: 60px;
+    transform: none;
   }
   .corner button {
     width: 44px;

@@ -1,11 +1,26 @@
-/** Mouse and touch on the pond: tap, drag to look around, and rest the pointer to call fish that know you. */
+/**
+ * Mouse and touch on the pond: tap, drag to look around, and rest the pointer to call fish that know you. In the
+ * player's own garden two fingers, the wheel and the right button also zoom and turn.
+ */
 import { breath } from '@/domain/breath';
 import { viewport } from '@/domain/camera';
-import { hover, hoverEnd, pan, tap } from '@/domain/interactions';
+import { turnPlot, zoomPlot } from '@/domain/garden/orbit';
+import { dragPlot, hover, hoverEnd, pan, plotPoint, tap } from '@/domain/interactions';
+import { place } from '@/domain/place';
+import { TAU } from '@/shared/math';
 
 const DRAG_START = 9;
+/** Radians per pixel of a drag with the right button, and zoom per step of the wheel. */
+const TURN = 0.006,
+  WHEEL = 0.0012;
 
 export function listenToCanvas(canvas: HTMLCanvasElement, signal: AbortSignal) {
+  canvas.addEventListener('pointerleave', hoverEnd, { signal });
+  if (place.kind === 'mine') listenToPlot(canvas, signal);
+  else listenToPond(canvas, signal);
+}
+
+function listenToPond(canvas: HTMLCanvasElement, signal: AbortSignal) {
   let press: { x: number; y: number; panX: number; panY: number; dragging: boolean } | null = null;
 
   canvas.addEventListener(
@@ -47,5 +62,91 @@ export function listenToCanvas(canvas: HTMLCanvasElement, signal: AbortSignal) {
     },
     { signal },
   );
-  canvas.addEventListener('pointerleave', hoverEnd, { signal });
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
+  const held = new Map<number, Point>();
+  /** What the pointers are doing. It stays a tap until one of them moves or a second one comes. */
+  let mode: 'tap' | 'drag' | 'turn' | 'pair' = 'tap',
+    from: Point = { x: 0, y: 0 },
+    /** The ground under the pointer that drags. */
+    grabbed: number[] | null = null;
+
+  const point = (e: PointerEvent): Point => ({ x: e.clientX, y: e.clientY });
+
+  const pinch = (other: Point, was: Point, now: Point) => {
+    const apart = (p: Point) => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y)),
+      angle = (p: Point) => Math.atan2(p.y - other.y, p.x - other.x),
+      turned = angle(now) - angle(was);
+    zoomPlot(apart(was) / apart(now));
+    // The short way round.
+    turnPlot(turned - TAU * Math.round(turned / TAU), true);
+  };
+
+  const release = (e: PointerEvent) => {
+    if (!held.delete(e.pointerId)) return;
+    // The finger that stays drags on from where it is.
+    const [rest] = held.values();
+    if (!rest) return;
+    mode = 'drag';
+    grabbed = plotPoint(rest.x, rest.y);
+  };
+
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      const middle = e.button === 1;
+      if (middle || held.size > 1) return;
+      const p = point(e);
+      held.set(e.pointerId, p);
+      canvas.setPointerCapture(e.pointerId);
+      mode = held.size > 1 ? 'pair' : e.button === 2 ? 'turn' : 'tap';
+      from = p;
+      grabbed = plotPoint(p.x, p.y);
+    },
+    { signal },
+  );
+
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType === 'mouse') hover(e.clientX, e.clientY);
+      const was = held.get(e.pointerId);
+      if (!was) return;
+      const now = point(e);
+      held.set(e.pointerId, now);
+      if (mode === 'pair') {
+        for (const [id, other] of held) if (id !== e.pointerId) pinch(other, was, now);
+      } else if (mode === 'turn') turnPlot((was.x - now.x) * TURN, true);
+      else {
+        if (Math.hypot(now.x - from.x, now.y - from.y) > DRAG_START) mode = 'drag';
+        if (mode === 'drag' && grabbed) dragPlot(grabbed, now.x, now.y);
+      }
+    },
+    { signal },
+  );
+
+  canvas.addEventListener(
+    'pointerup',
+    (e) => {
+      if (held.has(e.pointerId) && mode === 'tap' && !breath.on) tap(e.clientX, e.clientY);
+      release(e);
+    },
+    { signal },
+  );
+  canvas.addEventListener('pointercancel', release, { signal });
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      zoomPlot(Math.exp(e.deltaY * WHEEL));
+    },
+    { signal, passive: false },
+  );
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
 }
