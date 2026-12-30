@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openPond, test } from '../support/pond';
+import { dock, expect, openPond, test } from '../support/pond';
 
 const NAMES = ['ซูมเข้า', 'ซูมออก', 'หมุนซ้าย', 'หมุนขวา'];
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -47,12 +47,29 @@ test('the classic garden has none of them', async ({ page }) => {
   for (const name of NAMES) await expect(button(page, name)).toHaveCount(0);
 });
 
-test('visiting the new plot leaves the saved garden alone', async ({ page }) => {
-  await openPond(page, '/?place=mine', 3000);
-  await page.locator('.dock').getByRole('button', { name: 'สวน', exact: true }).click();
-  await button(page, 'หิมะ').click();
-  await page.waitForTimeout(800);
-  expect(await page.evaluate(() => localStorage.getItem('koi-niwa'))).toBeNull();
+test('switching gardens and back keeps both', async ({ page }) => {
+  const name = page.getByLabel('ชื่อปลาตัวที่ 1');
+  const open = async (garden: string) => {
+    await dock(page, 'สวน').click();
+    const loaded = page.waitForEvent('load');
+    await button(page, garden).click();
+    await loaded;
+    await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
+    expect(page.url()).not.toContain('place=');
+    await dock(page, 'สวน').click();
+    await expect(button(page, garden)).toHaveAttribute('aria-pressed', 'true');
+    await dock(page, 'ปลา').click();
+  };
+  await openPond(page, '/?place=classic', 3000);
+  await dock(page, 'ปลา').click();
+  await name.fill('เก่า');
+  await open('สวนของฉัน');
+  await expect(name).toHaveValue('มะลิ');
+  await name.fill('ใหม่');
+  await open('สวนดั้งเดิม');
+  await expect(name).toHaveValue('เก่า');
+  await open('สวนของฉัน');
+  await expect(name).toHaveValue('ใหม่');
 });
 
 for (const [width, height] of [

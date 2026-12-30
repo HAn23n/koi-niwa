@@ -2,7 +2,7 @@
 import type { MusicLink } from '@/domain/musicLink';
 import { settings } from '@/domain/settings';
 import * as spotify from '@/services/spotify';
-import { saveSoon } from '@/services/storage';
+import { saveNow, saveSoon } from '@/services/storage';
 import { session } from './session';
 import { app, type SpotifyState } from './state';
 
@@ -108,7 +108,11 @@ export function runSpotify(signal: AbortSignal) {
   lookIn(0);
 }
 
-export const connectSpotify = () => void spotify.signIn();
+export function connectSpotify() {
+  // Spotify leads back to the bare address, where the record says which garden to open. Another tab may have changed it.
+  saveNow();
+  void spotify.signIn();
+}
 export function disconnectSpotify() {
   // The pause still needs the key, and takes it before anything else happens.
   leaveSpotify();

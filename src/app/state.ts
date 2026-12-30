@@ -100,6 +100,6 @@ export const app = createStore<AppState>({
   card: null,
 });
 
-/** Copies the live data into the store, after a load or an import. */
+/** Copies the live data into the store, after a load. */
 export const publishAll = () =>
   app.set({ settings: { ...settings }, pets: pets.map((p) => ({ ...p })), book: { ...book } });

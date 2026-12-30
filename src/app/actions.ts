@@ -9,17 +9,18 @@ import { turnPlot, zoomPlot } from '@/domain/garden/orbit';
 import { raftClear } from '@/domain/leaves';
 import { parseMusicLink } from '@/domain/musicLink';
 import { type Pet, pets } from '@/domain/pets';
+import { type Place, place } from '@/domain/place';
 import { DEFAULTS, type Settings, settings } from '@/domain/settings';
 import { asCustom } from '@/domain/quality';
 import type { TrackId } from '@/domain/tracks';
 import { sendWish } from '@/domain/wishes';
 import { gl } from '@/engine/gpu';
 import { deliver } from '@/services/download';
-import { exportSave, importSave, saveSoon } from '@/services/storage';
+import { exportSave, importSave, leavePage, saveSoon } from '@/services/storage';
 import { applySettings } from './applySettings';
 import { session } from './session';
 import { leaveSpotify, makeRoom, playLink, toggleSpotify } from './spotify';
-import { app, publishAll, type TabId } from './state';
+import { app, type TabId } from './state';
 
 /** Fine-tuning starts from what is on screen, unless the player has tuned before. */
 const TUNED = ['gScale', 'gMsaa', 'gLeaves', 'gSoft', 'gSway', 'gFur'] as const;
@@ -44,7 +45,8 @@ export function changeSettings(patch: Partial<Settings>) {
   saveSoon();
 }
 
-export const resetSettings = () => changeSettings({ ...DEFAULTS, lang: settings.lang, sound: settings.sound });
+export const resetSettings = () =>
+  changeSettings({ ...DEFAULTS, lang: settings.lang, sound: settings.sound, place: settings.place });
 
 export function changePet(id: number, patch: Partial<Pick<Pet, 'name' | 'kind' | 'seed'>>) {
   Object.assign(pets[id], patch);
@@ -128,15 +130,32 @@ export function escape() {
 export const downloadSave = () => deliver(exportSave(), `koi-niwa-${new Date().toISOString().slice(0, 10)}.json`);
 
 export async function uploadSave(file: Blob) {
-  await importSave(file);
-  // Whether sound is on belongs to this device, not to the file.
-  settings.sound = app.get().playing;
-  saveSoon();
-  pets.forEach((_, id) => refreshPet(id));
-  publishAll();
-  applySettings();
-  session.audio?.sync();
-  session.refreshWeather?.();
+  reopen(await importSave(file));
+}
+
+/**
+ * Loads the page anew with one of the gardens, and without a step back in the history to this page, which no longer
+ * saves. The new page takes ?place= out of its address.
+ */
+const reopen = (kind: Place['kind']) => location.replace(`${location.pathname}?place=${kind}`);
+
+/** Changes to the other garden. False when that could not be saved: then this one stays open. */
+export function openPlace(kind: Place['kind']) {
+  if (kind === place.kind) return true;
+  const before = settings.place;
+  // The plot is remembered once it has started: see rememberPlace.
+  settings.place = 'classic';
+  if (!leavePage()) {
+    settings.place = before;
+    return false;
+  }
+  reopen(kind);
+  return true;
+}
+
+/** The way out of a plot that cannot run. It has nothing left to stay for, so it is left even if nothing can be saved. */
+export function backToClassic() {
+  if (!openPlace('classic')) reopen('classic');
 }
 
 /** Turns the player's own garden by an angle in radians, and brings it nearer or takes it further away. */

@@ -1,5 +1,7 @@
-import { clearWater } from '@/app/actions';
-import { Chip, Group, Note, Range, Switch, Tiles } from '../components/controls';
+import { useState } from 'react';
+import { clearWater, openPlace } from '@/app/actions';
+import { place } from '@/domain/place';
+import { Chip, Group, Label, Note, Range, Switch, Tiles } from '../components/controls';
 import { useMessages } from '../i18n';
 import { useApp } from '../useApp';
 
@@ -8,6 +10,7 @@ export function GardenTab() {
     { theme, lamps, floatLamps } = useApp((s) => s.settings);
   return (
     <>
+      <PlaceGroup />
       <Tiles
         setting="theme"
         title={t.season}
@@ -58,5 +61,33 @@ export function GardenTab() {
       {floatLamps && <Range setting="floatN" title={t.floatCount} min={1} max={8} step={1} format={String} />}
       <Note>{t.lampsNote}</Note>
     </>
+  );
+}
+
+function PlaceGroup() {
+  const { garden: t, prefs } = useMessages(),
+    [stuck, setStuck] = useState(false);
+  return (
+    <Group>
+      <Label title={t.place} />
+      <div className="tiles two" role="group" aria-label={t.place}>
+        {(['classic', 'mine'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className="tile"
+            aria-pressed={place.kind === kind}
+            onClick={() => setStuck(!openPlace(kind))}
+          >
+            <span>{t.places[kind]}</span>
+          </button>
+        ))}
+      </div>
+      {stuck && (
+        <p className="note warn" role="alert">
+          {prefs.cannotSave}
+        </p>
+      )}
+    </Group>
   );
 }

@@ -26,7 +26,7 @@ import { cardName, isIntegrated } from '@/engine/meter';
 import { render } from '@/engine/renderer';
 import { resize } from '@/engine/viewport';
 import { createAudio } from '@/services/audio/audio';
-import { flushSave, loadTier, saveSoon } from '@/services/storage';
+import { flushSave, loadTier, rememberPlace, saveSoon } from '@/services/storage';
 import { applySettings, resetApplied } from './applySettings';
 import { connectEvents } from './connectEvents';
 import { listenToCanvas } from './input';
@@ -103,6 +103,7 @@ export function startPond(
     listenToCanvas(canvas, signal);
     app.set({ status: 'ready' });
     loop.start();
+    rememberPlace();
   }
 
   function connectBrowser(loop: Loop) {

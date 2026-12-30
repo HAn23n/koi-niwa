@@ -1,6 +1,7 @@
 /** Everything that appears over the pond by itself: loading and error screens, toasts, breathing, the veil. */
-import { stopBreathing } from '@/app/actions';
+import { backToClassic, stopBreathing } from '@/app/actions';
 import type { Toast } from '@/app/state';
+import { place } from '@/domain/place';
 import { useMessages } from '../i18n';
 import { Sketch } from './Sketch';
 import { useApp } from '../useApp';
@@ -40,8 +41,9 @@ export function StatusScreen() {
   return <Failure text={t[status]} reload={status === 'unsupported' ? undefined : t.reload} />;
 }
 
-/** A full-screen explanation, with a reload button when reloading can help. */
+/** A full-screen explanation, with a reload button when reloading can help, and a way out of the player's own garden. */
 export function Failure({ text: [title, detail], reload }: { text: string[]; reload?: string }) {
+  const { garden: t } = useMessages();
   return (
     <div className="status failed" role="alert">
       <h1>{title}</h1>
@@ -49,6 +51,11 @@ export function Failure({ text: [title, detail], reload }: { text: string[]; rel
       {reload && (
         <button type="button" className="go" onClick={() => location.reload()}>
           {reload}
+        </button>
+      )}
+      {place.kind === 'mine' && (
+        <button type="button" className="go soft" onClick={backToClassic}>
+          {t.places.classic}
         </button>
       )}
     </div>

@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { downloadSave, resetSettings, uploadSave } from '@/app/actions';
-import { place } from '@/domain/place';
-import { canSave } from '@/services/storage';
+import { canSave, InvalidSaveError } from '@/services/storage';
 import { WALLPAPERS, type WallpaperId } from '@/services/wallpaper';
 import { Chip, Group, Label, Note, Range, Switch, Tiles } from '../components/controls';
 import { useMessages } from '../i18n';
@@ -102,17 +101,14 @@ function DataGroup() {
     picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null),
     [message, setMessage] = useState(''),
-    [storable] = useState(canSave),
-    // The player's own garden has no record of its own yet.
-    locked = place.kind === 'mine';
+    [storable] = useState(canSave);
   const load = async () => {
     if (!file) return;
     setFile(null);
     try {
       await uploadSave(file);
-      setMessage(t.importDone);
-    } catch {
-      setMessage(t.importFailed);
+    } catch (error) {
+      setMessage(error instanceof InvalidSaveError ? t.importFailed : t.cannotSave);
     }
   };
   return (
@@ -120,12 +116,8 @@ function DataGroup() {
       <Label title={t.data} />
       {!storable && <p className="note warn">{t.cannotSave}</p>}
       <div className="chips">
-        <Chip disabled={locked} onClick={downloadSave}>
-          {t.export}
-        </Chip>
-        <Chip disabled={locked} onClick={() => picker.current?.click()}>
-          {t.import}
-        </Chip>
+        <Chip onClick={downloadSave}>{t.export}</Chip>
+        <Chip onClick={() => picker.current?.click()}>{t.import}</Chip>
       </div>
       <input
         ref={picker}

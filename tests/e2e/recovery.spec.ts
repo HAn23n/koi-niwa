@@ -1,6 +1,6 @@
 /** The graphics context can disappear at any time. These tests take it away on purpose. */
 import type { Page } from '@playwright/test';
-import { dock, expect, openPond, test } from '../support/pond';
+import { dock, expect, openPond, readSave, test } from '../support/pond';
 
 test.beforeEach(({ page }) =>
   page.addInitScript(() => {
@@ -68,6 +68,47 @@ test('offers a reload when the context never comes back', async ({ page }) => {
   await openPond(page, '/?lang=en');
   await lose(page);
   await expect(page.getByRole('heading', { name: 'The picture stopped' })).toBeVisible();
+});
+
+test('a plot that cannot start leads back to the classic garden', async ({ page, problems }) => {
+  await page.addInitScript(() => {
+    if (!location.search.includes('place=mine')) return;
+    HTMLCanvasElement.prototype.getContext = () => {
+      throw new Error('too much for this card');
+    };
+  });
+  await openPond(page, '/?lang=en');
+  const zoom = page.getByRole('button', { name: 'Zoom in' }),
+    failed = page.getByRole('heading', { name: 'The pond could not open' });
+  for (const way of ['Reload', 'Classic garden']) {
+    await dock(page, 'Garden').click();
+    await page.getByRole('button', { name: 'My garden' }).click();
+    await expect(failed).toBeVisible();
+    // Should the browser itself give up now, the next visit is fine.
+    expect((await readSave(page)).settings.place).toBe('classic');
+    await page.getByRole('button', { name: way, exact: true }).click();
+    await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
+    await expect(zoom).toHaveCount(0);
+  }
+  problems.splice(0, problems.length, ...problems.filter((p) => !p.includes('too much for this card')));
+});
+
+test('a plot that stopped leads back to the classic garden, even when nothing can be saved', async ({ page }) => {
+  await openPond(page, '/?lang=en&place=mine');
+  expect(new URL(page.url()).search).toBe('?lang=en');
+  expect((await readSave(page)).settings.place).toBe('mine');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new Error('full');
+    };
+  });
+  await lose(page);
+  await expect(page.getByRole('heading', { name: 'The picture stopped' })).toBeVisible();
+  await page.getByRole('button', { name: 'Classic garden' }).click();
+  await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toHaveCount(0);
+  // It has started, so it is the one that opens from now on.
+  expect((await readSave(page)).settings.place).toBe('classic');
 });
 
 test('explains itself on a browser without WebGL2', async ({ page, problems }) => {

@@ -103,7 +103,7 @@ test('keeps settings and fish after a reload', async ({ page }) => {
   await page.getByRole('button', { name: 'หิมะ', exact: true }).click();
   await dock(page, 'ปลา').click();
   await page.getByLabel('ชื่อปลาตัวที่ 1').fill('ทองคำ');
-  expect(await readSave(page)).toMatchObject({ app: 'koi-niwa', version: 2, settings: { theme: 'winter' } });
+  expect(await readSave(page)).toMatchObject({ app: 'koi-niwa', version: 3, settings: { theme: 'winter' } });
   await openPond(page);
   await dock(page, 'ปลา').click();
   await expect(page.getByLabel('ชื่อปลาตัวที่ 1')).toHaveValue('ทองคำ');
@@ -145,6 +145,17 @@ test('feeds the fish where the water is tapped', async ({ page }) => {
   }).toPass({ timeout: 200_000 });
 });
 
+/** Loads a record in the settings, which are open, and waits for the page that starts with it. */
+async function importFile(page: Page, text: string) {
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'save.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+  const loaded = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Replace' }).click();
+  await loaded;
+  await expect(page.locator('.dock')).toBeVisible({ timeout: 120_000 });
+}
+
 test('moves everything to another device through a file', async ({ page }) => {
   await openPond(page, '/?lang=en');
   await dock(page, 'Fish').click();
@@ -160,13 +171,32 @@ test('moves everything to another device through a file', async ({ page }) => {
   await dock(page, 'Fish').click();
   await page.getByLabel('Name of fish 3').fill('Nobody');
   await dock(page, 'Settings').click();
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({ name: 'save.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-  await page.getByRole('button', { name: 'Replace' }).click();
-  await expect(page.getByText('Loaded')).toBeVisible();
+  await importFile(page, text);
   await dock(page, 'Fish').click();
   await expect(page.getByLabel('Name of fish 3')).toHaveValue('Mover');
+});
+
+test("brings a player's garden over in a file", async ({ page }) => {
+  await openPond(page, '/?lang=en&place=mine');
+  await dock(page, 'Fish').click();
+  await page.getByLabel('Name of fish 3').fill('Mover');
+  const save = await readSave(page);
+  save.garden.items = [{ id: 'bush', x: 0, z: 0, turn: 0 }];
+
+  await page.evaluate(() => localStorage.clear());
+  await openPond(page, '/?lang=en&place=classic');
+  await dock(page, 'Fish').click();
+  await page.getByLabel('Name of fish 3').fill('Stays');
+  await readSave(page);
+  // Still waiting to be saved when the page is replaced.
+  await page.getByLabel('Name of fish 3').fill('Nobody');
+  await dock(page, 'Settings').click();
+  await importFile(page, JSON.stringify(save));
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+  expect(new URL(page.url()).search).toBe('');
+  await dock(page, 'Fish').click();
+  await expect(page.getByLabel('Name of fish 3')).toHaveValue('Mover');
+  expect(await readSave(page)).toMatchObject({ garden: save.garden, pets: save.pets });
 });
 
 test('refuses a wrong file and keeps the fish', async ({ page }) => {
@@ -410,7 +440,7 @@ test('signs in to Spotify and becomes its remote control', async ({ page }) => {
       },
     });
   });
-  await openPond(page);
+  await openPond(page, '/?place=mine');
   await dock(page, 'เสียง').click();
   await page.getByRole('button', { name: 'เชื่อมกับ Spotify ของฉัน' }).click();
 
@@ -418,6 +448,8 @@ test('signs in to Spotify and becomes its remote control', async ({ page }) => {
   const card = page.locator('.player.card');
   await expect(card.getByText('First song')).toBeVisible({ timeout: 120_000 });
   expect(new URL(page.url()).search).toBe('');
+  // Still in the garden the listener left.
+  await expect(page.getByRole('button', { name: 'ซูมเข้า' })).toBeVisible();
   await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 300);
   await card.getByRole('button', { name: 'เล่น', exact: true }).click();
   await expect(card.getByRole('button', { name: 'หยุด', exact: true })).toBeVisible();

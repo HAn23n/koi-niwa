@@ -17,7 +17,9 @@ const FIRST_PETS: [string, number, number][] = [
   ['ทองหยิบ', 3, 0.2],
   ['แดงน้อย', 4, 0.52],
 ];
-export const pets: Pet[] = FIRST_PETS.map(([name, kind, seed]) => ({ name, kind, seed, meals: 0 }));
+export const firstPets = (): Pet[] => FIRST_PETS.map(([name, kind, seed]) => ({ name, kind, seed, meals: 0 }));
+/** The fish of the garden that is open. */
+export const pets = firstPets();
 
 const HERO_LEN = [0.62, 0.6, 0.58, 0.56, 0.6];
 
@@ -30,10 +32,10 @@ export const GROWN = 80;
 export const petStage = (meals: number, hasFry: boolean): PetStage =>
   meals < 10 ? 'shy' : meals < 30 ? 'warming' : meals < GROWN ? 'knows' : hasFry ? 'parent' : 'friend';
 
-/** Reads saved fish back, repairing anything out of range. */
-export function parsePets(raw: unknown): Pet[] | null {
+/** Reads saved fish back, repairing anything out of range. One that is missing comes from `base`. */
+export function parsePets(raw: unknown, base: readonly Pet[]): Pet[] | null {
   if (!Array.isArray(raw)) return null;
-  return pets.map((pet, i) => {
+  return base.map((pet, i) => {
     const q = raw[i];
     if (!q || typeof q !== 'object') return { ...pet };
     return {

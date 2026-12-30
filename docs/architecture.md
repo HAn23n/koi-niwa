@@ -45,7 +45,7 @@ Other seasons are built the first time they are chosen.
 
 ## Two gardens
 
-`domain/place.ts` says which garden is open: `classic`, or `mine`, the plot the player will lay out. `place` also holds what differs in size: the frame of the water, the grid of the waves, the depth range, the shadow map. It is chosen once, before the save is read and the engine starts, by `openPlot()` (`/?place=mine`). The plot is unfinished: nothing on the page links to it, and nothing done there is saved.
+`domain/place.ts` says which garden is open: `classic`, or `mine`, the plot the player lays out. `place` also holds what differs in size: the frame of the water, the grid of the waves, the depth range, the shadow map. It is chosen once, before the engine starts: `loadSave()` opens the garden that the record or the link (`/?place=mine`) names. Changing gardens saves and loads the page anew (`openPlace()`), so only one of them is ever in memory. The record names the plot only once it has started (`rememberPlace()`), and `?place=` leaves the address at once: when a device cannot run the plot, a reload opens the classic garden. The error screens lead there too.
 
 **Ponds come from cells.** `domain/garden/cells.ts` is a grid of 25 cm cells, water or land. `ponds.ts` rounds the corners and turns them into a `Shore`: the distance to the bank everywhere, and which pond is which. `domain/pond.ts` answers `shoreDist` and `randomSpot` from whichever shore is active, so fish, rain and the ground need not know the garden. For fish a second distance counts streams as land, which keeps each at home.
 
@@ -67,7 +67,13 @@ Every GPU object belongs to a **Resource** registered in `engine/gpu.ts`, which 
 
 ## Saving
 
-One record in localStorage, `koi-niwa`, with a `version`. The same record is the export file. Everything read back goes through `parseSettings`, `parsePets` and `parseBook`, which keep what is valid and drop the rest.
+One record in localStorage, `koi-niwa`, with a `version`. The same record is the export file. Everything read back goes through `parseSettings`, `parsePets`, `parseBook` and `parseLayout`, which keep what is valid and drop the rest.
+
+**Both gardens are in it.** `pets` are the classic fish; `garden` and `gardenPets` are the player's own garden and its fish, null until it was first opened. Settings and the book are shared, except the number of fish and what only the classic garden has (`CLASSIC_KEYS`), which the plot switches off while it runs. A page writes only the part of the garden it has open. The other part is copied from the record as it is at that moment, because another tab may have changed it.
+
+**The player's garden is stored twice.** A tab from before version 3 that is still open writes a record without `garden` and `gardenPets`. So both also go under a key of their own, `koi-niwa-garden`, which is read only when the record lacks them.
+
+**Importing** checks the file, writes it into localStorage, refuses every later save of the page and loads it anew. A garden missing from the file does not replace the one that is stored.
 
 **Changing the shape of the record:** raise `SAVE_VERSION` in `services/storage.ts` and add a step to `MIGRATIONS`. Never edit an old step. A new setting needs neither: old saves simply get its default.
 
