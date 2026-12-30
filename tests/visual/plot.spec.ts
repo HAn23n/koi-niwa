@@ -1,0 +1,134 @@
+/** The player's own garden from every side, drawn like the scenes in visual.spec.ts: fixed moments, fixed chance. */
+import type { Page } from '@playwright/test';
+import type { Settings } from '../../src/domain/settings';
+import { openLab } from '../support/lab';
+import { expect, test } from '../support/pond';
+
+const SCENES: Record<string, { degrees?: number; height?: number; scene?: Partial<Settings> }> = {
+  'yaw-0': {},
+  'yaw-45': { degrees: 45 },
+  'yaw-90': { degrees: 90 },
+  'yaw-160': { degrees: 160 },
+  'yaw-270': { degrees: 270 },
+  far: { height: 8 },
+  rain: { degrees: 45, scene: { weather: 'rain' } },
+  winter: { degrees: 45, scene: { theme: 'winter' } },
+};
+
+/**
+ * Opens the plot in the lab with the clock and chance held still, and leaves its modules in `window.m`. `ponds` are
+ * round ones to dig instead of the starter garden: x, z, radius.
+ */
+async function openStill(page: Page, scene: Partial<Settings> = {}, ponds: number[][] = []) {
+  await page.clock.setFixedTime(new Date('2026-01-03T12:00:00Z'));
+  await openLab(page);
+  await page.evaluate(
+    async ([patch, dig]) => {
+      window.requestAnimationFrame = () => 0;
+      const canvas = document.querySelector('canvas')!;
+      canvas.style.cssText = 'display:block;width:960px;height:540px';
+      let z = 12345;
+      Math.random = () => (z = (z * 16807) % 2147483647) / 2147483647;
+      const load = (path: string) => import(`/src/${path}.ts`);
+      const m = Object.assign(
+        {},
+        ...(await Promise.all(
+          [
+            'app/pond',
+            'app/state',
+            'ui/overlay',
+            'domain/settings',
+            'domain/update',
+            'domain/world',
+            'domain/garden/cells',
+            'domain/garden/orbit',
+            'domain/garden/plot',
+            'engine/renderer',
+            'engine/water',
+          ].map(load),
+        )),
+      );
+      Object.assign(window, { m });
+      const cells = dig.length ? m.emptyCells() : m.starterCells();
+      for (const [x, zz, radius] of dig) m.paint(cells, x, zz, radius, 1);
+      m.openPlot(cells);
+      Object.assign(m.settings, patch);
+      m.startPond(canvas, m.createOverlay);
+      await new Promise<void>((done) => {
+        const off = m.app.subscribe(() => {
+          if (m.app.get().status === 'ready') {
+            off();
+            done();
+          }
+        });
+      });
+      m.world.nextBolt = 60;
+    },
+    [scene, ponds] as const,
+  );
+}
+
+for (const [name, { degrees = 0, height = 5, scene }] of Object.entries(SCENES)) {
+  test(`plot-${name}`, async ({ page }) => {
+    await openStill(page, scene);
+    const picture = await page.evaluate(
+      ([yaw, goalHeight]) => {
+        const { m } = window as never as { m: Record<string, (...a: unknown[]) => void> & { orbit: object } };
+        m.turnPlot(yaw, true);
+        Object.assign(m.orbit, { goalHeight });
+        for (let i = 0; i < 300; i++) {
+          m.update(1 / 60);
+          m.simStep();
+        }
+        m.render(true);
+        return document.querySelector('canvas')!.toDataURL('image/jpeg', 0.9);
+      },
+      [(degrees * Math.PI) / 180, height],
+    );
+    expect(Buffer.from(picture.split(',')[1], 'base64')).toMatchSnapshot(`plot-${name}.jpg`, {
+      threshold: 0.15,
+      maxDiffPixelRatio: 0.02,
+    });
+  });
+}
+
+test('waves cross their pond but not the land', async ({ page }) => {
+  // Two ponds with a strip of land half a metre wide between them.
+  await openStill(page, {}, [
+    [-1.25, -3, 1],
+    [1.25, -3, 1],
+  ]);
+  const seen = await page.evaluate(() => {
+    const { m } = window as never as {
+      m: {
+        drops: unknown[];
+        ripple(x: number, z: number, r: number, a: number): void;
+        simStep(): void;
+        water: { cur: number; fbo: WebGLFramebuffer[] };
+      };
+    };
+    const { water } = m,
+      gl = document.querySelector('canvas')!.getContext('webgl2')!;
+    // The highest wave within a few cells of a point.
+    const height = (x: number, z: number) => {
+      const data = new Float32Array(9 * 9 * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, water.fbo[water.cur]);
+      gl.readPixels(Math.round((x + 8) * 80) - 4, Math.round((z + 9) * 80) - 4, 9, 9, gl.RGBA, gl.FLOAT, data);
+      return Math.max(...data.filter((_, i) => i % 4 === 0).map(Math.abs));
+    };
+    m.drops.length = 0;
+    const top = { across: 0, land: 0, other: 0 };
+    for (let i = 0; i < 400; i++) {
+      if (i % 40 === 0) m.ripple(-0.6, -3, 0.12, -0.1);
+      m.simStep();
+      if (i % 10) continue;
+      top.across = Math.max(top.across, height(-1.25, -3));
+      top.land = Math.max(top.land, height(0, -3));
+      top.other = Math.max(top.other, height(0.6, -3));
+    }
+    return top;
+  });
+  expect(seen.across).toBeGreaterThan(1e-3);
+  expect(seen.land).toBeLessThan(1e-5);
+  expect(seen.other).toBeLessThan(1e-5);
+});

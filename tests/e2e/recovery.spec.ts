@@ -35,6 +35,20 @@ test('rebuilds itself and keeps running', async ({ page }) => {
   await page.waitForTimeout(800);
 });
 
+test('the new plot comes back after a lost context', async ({ page }) => {
+  await openPond(page, '/?place=mine');
+  await lose(page);
+  await expect(page.locator('.status.recovering')).toBeVisible();
+  await giveBack(page);
+  await expect(page.locator('.status')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'หมุนขวา' })).toBeVisible();
+  const first = await picture(page);
+  await page.waitForTimeout(1500);
+  expect((await picture(page)).equals(first)).toBe(false);
+  // A black picture would be a few kilobytes.
+  expect(first.length).toBeGreaterThan(200_000);
+});
+
 test('lowers the quality when it happens again, then offers a reload', async ({ page }) => {
   await openPond(page, '/?lang=en');
   for (let i = 0; i < 3; i++) {
