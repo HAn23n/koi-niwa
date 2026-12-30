@@ -1,4 +1,5 @@
 import { changePet } from '@/app/actions';
+import { place } from '@/domain/place';
 import { grown, KIND_COUNT, type Pet, petStage } from '@/domain/pets';
 import { Group, Label, Note, Range, Switch } from '../components/controls';
 import { useMessages } from '../i18n';
@@ -9,7 +10,14 @@ export function FishTab() {
     pets = useApp((s) => s.pets);
   return (
     <>
-      <Range setting="fishN" title={t.count} min={1} max={20} step={1} format={animals} />
+      <Range
+        setting={place.kind === 'mine' ? 'gardenFishN' : 'fishN'}
+        title={t.count}
+        min={1}
+        max={20}
+        step={1}
+        format={animals}
+      />
       <Range setting="fishSp" title={t.speed} min={0.4} max={1.8} step={0.1} />
       <Range setting="fishSz" title={t.size} min={0.7} max={1.3} step={0.05} />
       <Group>

@@ -77,6 +77,8 @@ export const en: Messages = {
   },
 
   garden: {
+    place: 'Which garden',
+    places: { classic: 'Classic garden', mine: 'My garden' },
     season: 'Season',
     seasons: { garden: 'Green garden', sakura: 'Sakura', autumn: 'Red leaves', winter: 'Snow' },
     falling: { garden: 'Falling leaves', sakura: 'Falling petals', autumn: 'Falling maple leaves', winter: 'Snowfall' },
@@ -313,15 +315,14 @@ export const en: Messages = {
     statsText: { fps: 'fps', cpu: 'CPU', gpu: 'GPU', lowered: 'resolution lowered' },
     data: 'Your data',
     dataNote:
-      'Fish names, growth, your collection and settings are kept only on this device. Save them to a file to move to another one.',
+      'Fish names, growth, your garden, collection and settings are kept only on this device. Save them to a file to move to another one.',
     cannotSave:
       'This browser refuses to store data, so your fish will start over when you close the page. Leave private browsing, or save to a file first.',
     export: 'Save to a file',
     import: 'Load from a file',
-    importAsk: 'Replace your current fish, collection and settings with the ones in this file?',
+    importAsk: 'Replace your current fish, garden, collection and settings with the ones in this file?',
     importYes: 'Replace',
     importNo: 'Cancel',
-    importDone: 'Loaded',
     importFailed: 'This is not a koi pond file. Your data is unchanged.',
     reset: 'Reset all settings',
     resetNote: 'Only settings are reset. Your fish keep their names and growth.',

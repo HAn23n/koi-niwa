@@ -34,12 +34,12 @@ describe('growth', () => {
 
 describe('parsePets', () => {
   it('repairs names, patterns and counts', () => {
-    const [a, b] = parsePets([{ name: 'x'.repeat(40), kind: 99, seed: -3, meals: 1e9 }, null])!;
+    const [a, b] = parsePets([{ name: 'x'.repeat(40), kind: 99, seed: -3, meals: 1e9 }, null], pets)!;
     expect(a).toEqual({ name: 'x'.repeat(16), kind: 5, seed: 0, meals: 99999 });
     expect(b).toEqual(pets[1]);
   });
   it('refuses anything that is not a list', () => {
-    expect(parsePets({ 0: {} })).toBeNull();
+    expect(parsePets({ 0: {} }, pets)).toBeNull();
   });
 });
 

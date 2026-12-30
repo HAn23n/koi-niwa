@@ -4,7 +4,7 @@ import { setFish, syncFry } from '@/domain/fish';
 import { changeSeasonLeaves } from '@/domain/leaves';
 import { place } from '@/domain/place';
 import { pickGraphics, quality } from '@/domain/quality';
-import { type Settings, settings } from '@/domain/settings';
+import { CLASSIC_KEYS, type Settings, settings } from '@/domain/settings';
 import { clock, sky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { shadow } from '@/engine/shadow';
@@ -29,33 +29,10 @@ const CASTS_SHADOW = [
 
 const GRAPHICS = ['quality', 'gScale', 'gMsaa', 'gLeaves', 'gSoft', 'gSway', 'gFur', 'adapt'] as const;
 
-/** What has a fixed spot in the classic garden, and so none in the player's own. */
-const CLASSIC_ONLY = [
-  'turtle',
-  'bird',
-  'birdPair',
-  'cat',
-  'ducks',
-  'rabbit',
-  'squirrel',
-  'owl',
-  'torii',
-  'snowman',
-  'waterfall',
-  'toro',
-  'shishi',
-  'glowShroom',
-  'lotus',
-  'lamps',
-  'floatLamps',
-  'wagasa',
-  'frog',
-] as const;
-
-/** Never saved: see saveNow. */
+/** Only while the plot is open: `snapshot` in services/storage.ts saves what the classic garden had. */
 function leaveOutClassic() {
-  for (const key of CLASSIC_ONLY) settings[key] = false;
-  Object.assign(settings, { flies: 0, butts: 0, fireflies: 0, leaves: 0, view: 'pond' });
+  for (const key of CLASSIC_KEYS)
+    Object.assign(settings, { [key]: key === 'view' ? 'pond' : typeof settings[key] === 'number' ? 0 : false });
   app.set({ settings: { ...settings } });
 }
 
@@ -70,7 +47,7 @@ export function applySettings() {
   world.misty = settings.weather === 'mist';
   sky.phase = settings.time === 'auto' ? clock() : settings.time;
   publishDark();
-  setFish(settings.fishN);
+  setFish(place.kind === 'mine' ? settings.gardenFishN : settings.fishN);
   if (old && CASTS_SHADOW.some((key) => old[key] !== settings[key])) shadow.dirty = true;
   if (old && old.theme !== settings.theme) changeSeasonLeaves();
   if (old && GRAPHICS.some((key) => old[key] !== settings[key])) {

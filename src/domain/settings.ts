@@ -11,6 +11,8 @@ export type Language = 'th' | 'en';
 
 export interface Settings {
   lang: Language;
+  /** The garden that opens next time. `place.kind` says which one is open. */
+  place: 'classic' | 'mine';
   time: TimeOfDay | 'auto';
   weather: Weather;
   theme: Theme;
@@ -60,6 +62,8 @@ export interface Settings {
   gusts: boolean;
   bookT: boolean;
   fishN: number;
+  /** The number of fish in the player's own garden. */
+  gardenFishN: number;
   fishSp: number;
   fishSz: number;
   flies: number;
@@ -93,6 +97,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   lang: 'th',
+  place: 'classic',
   time: 'day',
   weather: 'clear',
   theme: 'garden',
@@ -136,6 +141,7 @@ export const DEFAULTS: Settings = {
   gusts: true,
   bookT: false,
   fishN: 5,
+  gardenFishN: 5,
   fishSp: 1,
   fishSz: 1,
   flies: 2,
@@ -163,6 +169,7 @@ export const DEFAULTS: Settings = {
 
 const OPTIONS: Partial<Record<keyof Settings, readonly string[]>> = {
   lang: ['th', 'en'],
+  place: ['classic', 'mine'],
   time: ['dawn', 'day', 'dusk', 'night', 'auto'],
   weather: ['clear', 'mist', 'rain'],
   theme: ['garden', 'sakura', 'autumn', 'winter'],
@@ -190,6 +197,7 @@ const LIMITS: Partial<Record<keyof Settings, readonly [number, number]>> = {
   moss: [0, 1],
   duck: [0, 1],
   fishN: [1, 20],
+  gardenFishN: [1, 20],
   fishSp: [0.4, 1.8],
   fishSz: [0.7, 1.3],
   flies: [0, 4],
@@ -202,6 +210,34 @@ const LIMITS: Partial<Record<keyof Settings, readonly [number, number]>> = {
   gLeaves: [0.3, 1],
   gFur: [0, 24],
 };
+
+/** What has a fixed spot in the classic garden. The plot switches it off while it runs, and never saves that. */
+export const CLASSIC_KEYS: readonly (keyof Settings)[] = [
+  'turtle',
+  'bird',
+  'birdPair',
+  'cat',
+  'ducks',
+  'rabbit',
+  'squirrel',
+  'owl',
+  'torii',
+  'snowman',
+  'waterfall',
+  'toro',
+  'shishi',
+  'glowShroom',
+  'lotus',
+  'lamps',
+  'floatLamps',
+  'wagasa',
+  'frog',
+  'flies',
+  'butts',
+  'fireflies',
+  'leaves',
+  'view',
+];
 
 export const settings: Settings = { ...DEFAULTS };
 
@@ -230,4 +266,13 @@ export function parseSettings(raw: unknown): Partial<Settings> {
   if (out.lamps === false && out.floatLamps === undefined) out.floatLamps = false;
   return out;
 }
-const WHOLE = new Set<keyof Settings>(['lampN', 'floatN', 'fishN', 'flies', 'butts', 'fireflies', 'gFur']);
+const WHOLE = new Set<keyof Settings>([
+  'lampN',
+  'floatN',
+  'fishN',
+  'gardenFishN',
+  'flies',
+  'butts',
+  'fireflies',
+  'gFur',
+]);
