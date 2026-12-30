@@ -171,7 +171,7 @@ void main() {
     alb = mix(vec3(.20, .16, .125), vec3(.48, .42, .35), n*.75+n2*.35-.05);
     float li = smoothstep(.62, .68, fbm(vP.xz*17.+vP.y*15.+vU.w*9.));
     alb = mix(alb, vec3(.42, .46, .36), li*.55*uMoss);
-    float mk = uMoss*(vU.w>1.?.2:abs(vU.w-.55)<.06?.42:1.), mo = smoothstep(.62-.34*mk, .74-.26*mk, fbm(vP.xz*6.+vP.y*5.+vU.w*7.)*.72+.30*clamp(N.y, -.3, 1.)+.10*smoothstep(.12, .0, vP.y))*step(.01, uMoss);
+    float mk = uMoss*(vU.w>1.?0.:abs(vU.w-.55)<.06?.42:1.), mo = smoothstep(.62-.34*mk, .74-.26*mk, fbm(vP.xz*6.+vP.y*5.+vU.w*7.)*.72+.30*clamp(N.y, -.3, 1.)+.10*smoothstep(.12, .0, vP.y))*step(.01, uMoss);
     alb = mix(alb, mossC(vP), mo*.94);
     N = normalize(N+(vec3(n2, fbm(vP.zy*30.), fbm(vP.xy*33.))-.5)*.75);
     N = normalize(mix(N, normalize(vN), mo*.5));
