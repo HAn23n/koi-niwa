@@ -159,3 +159,6 @@ export function buildShore(cells: Uint8Array): Shore {
   for (const id of basin) if (id) basins[id - 1].area += STEP * STEP;
   return { x0: PLOT[0], z0: PLOT[1], w: PLOT[2], h: PLOT[3], nx: NX, nz: NZ, d, swim, basin, basins };
 }
+
+/** Whether these cells hold a pond a fish can live in. Leaves the live pond alone. */
+export const hasPond = (cells: Uint8Array) => findBasins(distances(soften(cells))).length > 0;
