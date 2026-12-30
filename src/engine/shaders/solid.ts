@@ -81,7 +81,7 @@ void main() {
     float n = fbm(vP.xz*9.);
     alb = mix(vec3(.020, .026, .012), vec3(.060, .050, .026), n);
     alb = mix(alb, mossC(vP), smoothstep(.60-.25*uMoss, .72-.22*uMoss, fbm(vP.xz*3.1+8.))*uMoss*.85);
-    float wild = vU.y<.6?1.:0., litter = fbm(vP.xz*26.+vP.y*31.);
+    float wild = vU.y<.6?1.:0., blur = 0.;
     if (uFree>.5) {
       /* A moss lawn: wide patches, cushions as wide as a hand, tufts, and a grain. What is too fine to see fades out */
       vec2 q = vP.xz, r = mat2(.8, .6, -.6, .8)*q;
@@ -95,9 +95,12 @@ void main() {
       alb = mix(alb, lawn, smoothstep(.0, .03, vP.y+.05*(n-.55))*(1.-.7*smoothstep(.70, .82, fbm(q*1.1+20.)+.12*(1.-uMoss))));
       N = normalize(N+vec3(c.x, 0., c.y)*.45+vec3(f.x, 0., f.y)*.9);
       wild = 1.-smoothstep(.42, .82, vU.y+.25*(patchy-.5));
-      litter = mix(litter, .5, smoothstep(.3, 1.1, px*26.));
+      blur = smoothstep(.3, 1.1, px*26.);
     }
-    if (wild>.0)alb = mix(alb, mix(vec3(.012, .022, .008), vec3(.035, .060, .018), smoothstep(.35, .65, litter)), wild);
+    if (wild>.0) {
+      float litter = mix(fbm(vP.xz*26.+vP.y*31.), .5, blur);
+      alb = mix(alb, mix(vec3(.012, .022, .008), vec3(.035, .060, .018), smoothstep(.35, .65, litter)), wild);
+    }
     float pa = smoothstep(.35, .65, vU.x+(n-.5)*.5);
     if (pa>.01) {
       vec3 v1 = vor(vP.xz*38.), v2 = vor(vP.xz*71.+5.);
