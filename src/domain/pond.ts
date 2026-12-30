@@ -130,11 +130,21 @@ export const setObstacles = (list: readonly Circle[]) => {
   obstacles = list;
 };
 /** Metres to the nearest rock or post, negative inside it. */
-const besideRocks = (x: number, z: number) => {
+export const besideRocks = (x: number, z: number) => {
   let d = Infinity;
   for (const [ox, oz, r] of obstacles) d = Math.min(d, Math.hypot(x - ox, z - oz) - r);
   return d;
 };
+/** Brings something that ran into a rock back to its edge. */
+export function leaveRocks(o: { x: number; z: number }) {
+  for (const [x, z, r] of obstacles) {
+    const d = Math.hypot(o.x - x, o.z - z);
+    if (d > r) continue;
+    const k = (r + 0.001) / (d || 1);
+    o.x = x + (o.x - x) * k;
+    o.z = z + (o.z - z) * k;
+  }
+}
 
 type Stage = { x: number; z: number; r: number };
 let middle: Stage | null = null;

@@ -175,7 +175,24 @@ it('sweeps food, boats and wishes off new land', () => {
   expect(wishes.map((w) => w.x)).toEqual([0]);
   expect(pond.pellets.map((p) => p.x)).toEqual([0, 1]);
 });
-it('steers fish around a rock', () => {
+it('leaves a fish that touches the bank for a moment in its pond, whatever changes elsewhere', () => {
+  const f = fish.find((q) => q.home === basinAt(5.2, -6.2))!;
+  // Its head just over the bank, its body in the water behind.
+  let x = 5.2;
+  while (shoreDist(x, -6.2) > -0.03) x += 0.005;
+  Object.assign(f, { x, z: -6.2, a: 0, sx: f.sx.map((_, j) => x - (j * f.L) / 21), sz: f.sz.map(() => -6.2) });
+  expect(basinAt(f.x, f.z)).toBe(0);
+  const before = where(f);
+  put('bush', 4, 4);
+  expect(where(f)).toEqual(before);
+  brush(-6.5, -5, 1, 1);
+  expect(where(f)).toEqual(before);
+  expect(f.home).toBe(basinAt(5.2, -6.2));
+});
+it.each([
+  ['', 0],
+  [', also for food at its edge', 300],
+])('steers fish around a rock%s', (_, every) => {
   // The middle of the big pond.
   const [x, z] = put('rockBig', 31, 23);
   expect(clearance(x, z)).toBeCloseTo(-0.3);
@@ -183,6 +200,14 @@ it('steers fish around a rock', () => {
   let nearest = Infinity,
     passed = 0;
   for (let i = 0; i < 5 * 60 * 30; i++) {
+    if (every && i % every === 0)
+      pond.pellets = [0, 1, 2, 3, 4, 5].map((k) => ({
+        x: x + Math.cos(i + k) * 0.36,
+        z: z + Math.sin(i + k) * 0.36,
+        h: 0,
+        v: 0,
+        t: 22,
+      }));
     for (const f of fish) {
       stepFish(f, 1 / 30);
       const d = Math.hypot(f.x - x, f.z - z);

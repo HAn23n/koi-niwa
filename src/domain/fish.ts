@@ -1,7 +1,7 @@
 /** How the koi swim, feed, avoid each other and raise their fry. */
 import { found } from '@/domain/book';
 import { GROWN, grown, petLength, pets } from '@/domain/pets';
-import { basinAt, randomSpot, roomyBasins, swimDist } from '@/domain/pond';
+import { basinAt, besideRocks, leaveRocks, randomSpot, roomyBasins, swimDist } from '@/domain/pond';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { ripple, world } from '@/domain/world';
@@ -249,6 +249,8 @@ function stayInWater(f: Fish, dt: number) {
     push = room * Math.min(1, dt * 8);
   f.x += (gx / g) * push;
   f.z += (gz / g) * push;
+  // The bank gives way a little; a rock does not.
+  leaveRocks(f);
 }
 
 /** Puts a fish down whole somewhere in its basin, bent if the pond asks for it, so that its tail is not on land. */
@@ -274,13 +276,24 @@ function moveHome(f: Fish) {
   }
 }
 
+/** The basin a fish is in, or 0. One whose head is over the bank for a moment belongs where its body is. */
+function homeOf(f: Fish) {
+  const here = basinAt(f.x, f.z);
+  if (here || besideRocks(f.x, f.z) < 0 || swimDist(f.x, f.z) < -0.15) return here;
+  for (let j = 1; j < SPINE; j++) {
+    const there = basinAt(f.sx[j], f.sz[j]);
+    if (there) return there;
+  }
+  return 0;
+}
+
 /**
  * Gives every fish the basin it is in, after the ponds or the rocks changed: basins are numbered anew each time. Fish
  * left on land or in a rock move to the pond with the most room. `spread` shares all of them out by the size of the
  * ponds, moving no more than it must.
  */
 export function settleFish(spread = false) {
-  for (const f of fish) f.home = basinAt(f.x, f.z);
+  for (const f of fish) f.home = homeOf(f);
   if (spread) {
     const share: Record<number, number> = {};
     for (let n = fish.length; n--;) {
@@ -300,7 +313,7 @@ export function settleFish(spread = false) {
     const m = fish.find((o) => o.id === f.mom);
     if (!m) continue;
     f.home = m.home;
-    if (basinAt(f.x, f.z) === m.home) continue;
+    if (homeOf(f) === m.home) continue;
     // Along her back, where there is water for sure.
     const j = 3 + f.slot * 3;
     for (let k = 0; k < SPINE; k++) {
