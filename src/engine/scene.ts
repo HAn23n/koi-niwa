@@ -37,9 +37,9 @@ function solidMeshes(): Mesh[] {
 }
 
 /** Every batch of leaves with the share of it to draw. */
-function leafParts(pass: Pass): { batch: LeafBatch; share: number; grow: number }[] {
+function leafParts(pass: Pass, hurry = false): { batch: LeafBatch; share: number; grow: number }[] {
   // The shadow map always gets every leaf; the reflection makes do with half.
-  const share = pass === 1 ? 1 : graphics.leaves * (pass === 2 ? 0.5 : 1),
+  const share = pass === 1 ? 1 : graphics.leaves * (pass === 2 ? 0.5 : 1) * (hurry ? 0.5 : 1),
     grow = fillGaps(share);
   if (place.kind === 'mine') return plotScene().plants.map((batch) => ({ batch, share, grow }));
   const g = gardenBase(),
@@ -58,8 +58,9 @@ function leafParts(pass: Pass): { batch: LeafBatch; share: number; grow: number 
   return parts;
 }
 
-/** The still garden as pieces that can be drawn in different frames. What is out of view is left out. */
-export function gardenSlices(pass: 0 | 2): Slice[] {
+/** The still garden as pieces that can be drawn in different frames. What is out of view is left out.
+ * In a hurry it makes do with half the leaves, each a little bigger. */
+export function gardenSlices(pass: 0 | 2, hurry = false): Slice[] {
   const slices: Slice[] = [
     {
       weight: solidMeshes().reduce((n, m) => n + m.cnt / 3, 0),
@@ -69,7 +70,7 @@ export function gardenSlices(pass: 0 | 2): Slice[] {
       },
     },
   ];
-  for (const { batch, share, grow } of leafParts(pass))
+  for (const { batch, share, grow } of leafParts(pass, hurry))
     for (const bin of batch.bins) {
       if (!binCount(bin, share) || !inView(bin.min, bin.max, pass === 2)) continue;
       slices.push({

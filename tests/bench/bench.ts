@@ -1,10 +1,16 @@
 /**
  * Measures the pond on real hardware: how evenly frames arrive, how long the processor works per frame, and how long
- * the graphics card spends on each pass. Run `npm run dev` and open /tests/bench/ in the browser to test.
+ * the graphics card spends on each pass. Run `npm run dev` and open /tests/bench/ in the browser to test,
+ * or /tests/bench/?place=mine for the player's own garden.
  */
 import { startPond } from '@/app/pond';
 import { applySettings } from '@/app/applySettings';
 import { app } from '@/app/state';
+import { cam } from '@/domain/camera';
+import { starterCells } from '@/domain/garden/cells';
+import { moveOrbit, orbit, resetOrbit, turnPlot } from '@/domain/garden/orbit';
+import { openPlot } from '@/domain/garden/plot';
+import { buildShore } from '@/domain/garden/ponds';
 import { DEFAULTS, settings, type Settings } from '@/domain/settings';
 import { createOverlay } from '@/ui/overlay';
 import { shadow } from '@/engine/shadow';
@@ -26,6 +32,10 @@ const stats = (v: number[]) => {
 const ms = (n: number) => n.toFixed(2).padStart(6);
 
 localStorage.clear();
+const mine = new URLSearchParams(location.search).get('place') === 'mine';
+if (mine) openPlot();
+/** Runs before every frame, to move the camera. */
+let beforeFrame = () => {};
 let frameWork: number[] = [],
   gaps: number[] = [],
   calls = 0,
@@ -63,6 +73,7 @@ const nativeFrame = (fn: FrameRequestCallback) => {
 let flatOut = false;
 window.requestAnimationFrame = (fn) =>
   nativeFrame((now) => {
+    beforeFrame();
     const a = performance.now();
     fn(now);
     if (flatOut) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel);
@@ -139,8 +150,31 @@ const collect = () => {
   }
 };
 
+if (mine) {
+  const cells = starterCells(),
+    took = Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      buildShore(cells);
+      return performance.now() - start;
+    });
+  say(`shaping the ponds${ms(stats(took).p50)} ms`);
+}
+
+/** Ways to move the camera without a pause: the whole garden is drawn again every frame. */
+const MOVES: Record<string, () => void> = mine
+  ? {
+      moving: () => moveOrbit(Math.sin(performance.now() / 1000) * 3, -3),
+      'turning, far out': () => {
+        orbit.height = orbit.goalHeight = 8;
+        turnPlot(0.015, true);
+      },
+    }
+  : { moving: () => (cam.moved = true) };
+
 /** What one frame costs when nothing waits for the screen. */
-async function cost(name: string, patch: Partial<Settings>) {
+async function cost(name: string, patch: Partial<Settings>, eachFrame = () => {}) {
+  resetOrbit();
+  beforeFrame = eachFrame;
   Object.assign(settings, DEFAULTS, patch, { adapt: false, fps: 'max' });
   applySettings();
   await new Promise((done) => setTimeout(done, 1000));
@@ -157,8 +191,11 @@ async function cost(name: string, patch: Partial<Settings>) {
   say(`${name.padEnd(18)} ${ms(g.avg)} ms a frame, p99${ms(g.p99)}  (${(1000 / g.avg).toFixed(0)} fps)`);
 }
 
-async function run(name: string, patch: Partial<Settings>, seconds = 6) {
-  Object.assign(settings, DEFAULTS, patch);
+async function run(name: string, patch: Partial<Settings>, eachFrame = () => {}, seconds = 6) {
+  resetOrbit();
+  beforeFrame = eachFrame;
+  // Without lowering the quality by itself, or slow frames would hide.
+  Object.assign(settings, DEFAULTS, patch, { adapt: false });
   applySettings();
   await new Promise((done) => setTimeout(done, 1500));
   frameWork = [];
@@ -194,17 +231,29 @@ async function run(name: string, patch: Partial<Settings>, seconds = 6) {
   );
 }
 
-await run('auto day', {});
-await run('sharp day', { quality: 'sharp' });
-await run('sharp sakura', { quality: 'sharp', theme: 'sakura' });
-await run('sharp night rain', { quality: 'sharp', time: 'night', weather: 'rain' });
+const SCENES: Record<string, Partial<Settings>> = {
+  'auto day': {},
+  'sharp day': { quality: 'sharp' },
+  'sharp night rain': { quality: 'sharp', time: 'night', weather: 'rain' },
+};
+for (const [name, patch] of Object.entries(SCENES)) {
+  await run(name, patch);
+  for (const [how, move] of Object.entries(MOVES)) await run(`${name}, ${how}`, patch, move);
+}
 await run('eco day', { quality: 'eco' });
-await run('underwater', { quality: 'sharp', view: 'under' });
+for (const [how, move] of Object.entries(MOVES)) await run(`eco day, ${how}`, { quality: 'eco' }, move);
+if (!mine) {
+  await run('sharp sakura', { quality: 'sharp', theme: 'sakura' });
+  await run('underwater', { quality: 'sharp', view: 'under' });
+}
 say('\nFlat out');
 await cost('auto day', {});
+for (const [how, move] of Object.entries(MOVES)) await cost(`auto, ${how}`, {}, move);
 await cost('sharp day', { quality: 'sharp' });
-await cost('sharp sakura', { quality: 'sharp', theme: 'sakura' });
+if (!mine) {
+  await cost('sharp sakura', { quality: 'sharp', theme: 'sakura' });
+  await cost('underwater', { quality: 'sharp', view: 'under' });
+}
 await cost('sharp, full sway', { quality: 'custom', gSway: 'full' });
-await cost('underwater', { quality: 'sharp', view: 'under' });
 say('\ndone');
 (window as never as { result: string }).result = lines.join('\n');

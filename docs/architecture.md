@@ -41,7 +41,15 @@ Other seasons are built the first time they are chosen.
 
 **Quality.** `domain/quality.ts` turns the setting into a `Graphics` profile. If frames keep coming late the loop steps "automatic" down a profile, then lowers the resolution, and remembers the profile for the next visit. "Custom" gives the player every value of the profile.
 
-**Measuring.** `npm run dev`, then open `/tests/bench/`: it reports how evenly frames arrive, processor time, and graphics time per pass for several settings.
+**Measuring.** `npm run dev`, then open `/tests/bench/` (or `/tests/bench/?place=mine`): it reports how evenly frames arrive, processor time, and graphics time per pass for several settings.
+
+## Two gardens
+
+`domain/place.ts` says which garden is open: `classic`, or `mine`, the plot the player will lay out. `place` also holds what differs in size: the frame of the water, the grid of the waves, the depth range, the shadow map. It is chosen once, before the save is read and the engine starts, by `openPlot()` (`/?place=mine`). The plot is unfinished: nothing on the page links to it, and nothing done there is saved.
+
+**Ponds come from cells.** `domain/garden/cells.ts` is a grid of 25 cm cells, water or land. `ponds.ts` rounds the corners and turns them into a `Shore`: the distance to the bank everywhere, and which pond is which. `domain/pond.ts` answers `shoreDist` and `randomSpot` from whichever shore is active, so fish, rain and the ground need not know the garden. For fish a second distance counts streams as land, which keeps each at home.
+
+**The camera turns.** `domain/garden/orbit.ts` keeps a point on the plot, a height and an angle; `stepCam` follows it. In the shaders `uYaw` is the angle and `uFree` is 1 on the plot. Patterns of the water are read in the garden's own axes, so they stay put when the camera turns; `toView()` turns their slope into the camera's axes wherever something is shifted on the screen (refraction, reflection, the moon). Anything tied to a spot of the classic picture must be multiplied by `1.-uFree`. While the camera moves the plot is drawn with half its leaves, each a little bigger (`gardenSlices(pass, hurry)`).
 
 ## Graphics memory and lost contexts
 

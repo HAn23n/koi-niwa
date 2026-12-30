@@ -8,6 +8,7 @@ import { DEFAULTS, settings } from '@/domain/settings';
 import { update } from '@/domain/update';
 import { drops, ripple, world } from '@/domain/world';
 import { STRIDE } from '@/engine/mesh';
+import { gardenSlices } from '@/engine/scene';
 import { plotScene } from '@/scenes/plot';
 
 beforeEach(() => {
@@ -119,4 +120,10 @@ it('covers the plot and the land around it as far as the camera sees, with its w
     expect(Math.max(...points.map((q) => q[axis]))).toBeGreaterThanOrEqual(high + 16.3);
   }
   for (const [x, y, z] of points) expect(y > 0).toBe(shoreDist(x, z) <= 0);
+});
+it('draws fewer leaves while the camera moves', () => {
+  const triangles = (hurry: boolean) =>
+    gardenSlices(0, hurry).reduce((n, s) => n + s.weight, 0) - plotScene().ground.cnt / 3;
+  expect(triangles(false)).toBeGreaterThan(100_000);
+  expect(triangles(true) / triangles(false)).toBeCloseTo(0.5, 2);
 });

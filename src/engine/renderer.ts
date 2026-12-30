@@ -3,6 +3,7 @@ import type { Program, Target } from '@/engine/gpu';
 import { cat } from '@/domain/animals/cat';
 import { turtleSwimming } from '@/domain/animals/turtle';
 import { cam } from '@/domain/camera';
+import { place } from '@/domain/place';
 import { graphics } from '@/domain/quality';
 import { lotusOn, settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
@@ -114,7 +115,9 @@ const drawFloating = () => {
   if (foodMesh.cnt) drawMesh(foodMesh);
 };
 
-const garden = { slices: gardenSlices, done: endScene };
+/** The plot's camera moves for seconds at a time, and every frame of that draws the whole garden. */
+let hurry = false;
+const garden = { slices: (pass: 0 | 2) => gardenSlices(pass, hurry), done: endScene };
 
 /** `full` draws everything anew, for a still picture. Otherwise the still garden is brought up to date bit by bit. */
 export function render(full = true) {
@@ -126,6 +129,7 @@ export function render(full = true) {
     return;
   }
   // Lightning lights the whole garden at once, so it cannot wait its turn.
+  hurry = place.kind === 'mine' && cam.moved && !full;
   const whole = full || changed || cam.moved || world.flash > 0.02;
   cam.moved = false;
 
