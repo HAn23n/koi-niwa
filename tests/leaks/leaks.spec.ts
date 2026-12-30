@@ -81,11 +81,20 @@ test('stopping halfway through loading is clean too', async ({ page }) => {
 
 test('the new plot leaves nothing behind', async ({ page }) => {
   for (let i = 0; i < 2; i++) {
-    const triangles = await page.evaluate(async () => {
+    const { running, all } = await page.evaluate(async () => {
       const load = (path: string) => import(`/src/${path}.ts`);
-      const [{ startPond }, { app }, { createOverlay }, { openPlot, garden }, { plotScene }] = await Promise.all(
-        ['app/pond', 'app/state', 'ui/overlay', 'domain/garden/plot', 'scenes/plot'].map(load),
-      );
+      const [{ startPond }, { app }, { createOverlay }, { openPlot, garden }, { plotScene }, { itemModel }, gpu] =
+        await Promise.all(
+          [
+            'app/pond',
+            'app/state',
+            'ui/overlay',
+            'domain/garden/plot',
+            'scenes/plot',
+            'scenes/items/index',
+            'engine/gpu',
+          ].map(load),
+        );
       openPlot();
       openPlot({ ...garden.layout, items: [{ id: 'bush', x: 30, z: 8, turn: 1 }] });
       const pond = startPond(document.querySelector('canvas')!, createOverlay);
@@ -97,11 +106,16 @@ test('the new plot leaves nothing behind', async ({ page }) => {
         });
       });
       await new Promise((done) => setTimeout(done, 700));
+      const running = gpu.resourceCount();
+      // These build what the pond has not, and that would add to the count.
+      plotScene();
+      itemModel('bush');
+      const all = gpu.resourceCount();
       pond.dispose();
-      return plotScene().ground.cnt / 3;
+      return { running, all };
     });
-    // The plot really was there.
-    expect(triangles).toBeGreaterThan(100_000);
+    // The running pond had built both the plot and the bush.
+    expect(running).toBe(all);
     expect(total(await liveObjects(page))).toBe(0);
   }
 });
