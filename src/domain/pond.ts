@@ -86,15 +86,64 @@ for (let j = 0; j < NAV_NZ; j++)
     navGrid[j * NAV_NX + i] = Math.sqrt(d) * (c ? 1 : -1);
   }
 
+/** A body of water a fish can live in. `spots` are the points with room to turn round. */
+export interface Basin {
+  id: number;
+  area: number;
+  spots: number[][];
+}
+/** The way to the shore, sampled over a rectangle of the garden. */
+export interface Shore {
+  x0: number;
+  z0: number;
+  w: number;
+  h: number;
+  nx: number;
+  nz: number;
+  /** Metres to the shore, positive in water. */
+  d: Float32Array;
+  /** Which basin a sample belongs to; 0 = none. */
+  basin: Uint8Array | null;
+  basins: Basin[];
+}
+
+const CLASSIC: Shore = {
+  x0: NAV_X0,
+  z0: NAV_Z0,
+  w: NAV_W,
+  h: NAV_H,
+  nx: NAV_NX,
+  nz: NAV_NZ,
+  d: navGrid,
+  basin: null,
+  basins: [],
+};
+let shore = CLASSIC;
+
+/** Swaps the pond for others; `null` brings the classic one back. */
+export const setShore = (s: Shore | null) => {
+  shore = s ?? CLASSIC;
+};
+export const basins = () => shore.basins;
+
+/** The basin at a point, or 0. The classic garden has one pond and does not number it. */
+export function basinAt(x: number, z: number) {
+  const { x0, z0, w, h, nx, nz, basin } = shore,
+    i = Math.floor(((x - x0) / w) * nx),
+    j = Math.floor(((z - z0) / h) * nz);
+  return !basin || i < 0 || j < 0 || i >= nx || j >= nz ? 0 : basin[j * nx + i];
+}
+
 export function shoreDist(x: number, z: number) {
-  const u = clamp(((x - NAV_X0) / NAV_W) * NAV_NX - 0.5, 0, NAV_NX - 1.01),
-    v = clamp(((z - NAV_Z0) / NAV_H) * NAV_NZ - 0.5, 0, NAV_NZ - 1.01),
+  const { x0, z0, w, h, nx, nz, d } = shore,
+    u = clamp(((x - x0) / w) * nx - 0.5, 0, nx - 1.01),
+    v = clamp(((z - z0) / h) * nz - 0.5, 0, nz - 1.01),
     i = u | 0,
     j = v | 0,
     a = u - i,
     b = v - j,
-    o = j * NAV_NX + i;
-  return mix(mix(navGrid[o], navGrid[o + 1], a), mix(navGrid[o + NAV_NX], navGrid[o + NAV_NX + 1], a), b);
+    o = j * nx + i;
+  return mix(mix(d[o], d[o + 1], a), mix(d[o + nx], d[o + nx + 1], a), b);
 }
 
 const inOpenWater = (x: number, z: number) => {
@@ -104,12 +153,20 @@ const inOpenWater = (x: number, z: number) => {
 
 /** How much room there is on the water: to the shore, the turtle's rock and the posts of the gate. */
 export function clearance(x: number, z: number) {
+  if (shore !== CLASSIC) return shoreDist(x, z);
   let d = Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.24);
   if (settings.torii) for (const q of TORII_POSTS) d = Math.min(d, Math.hypot(x - q[0], z - q[2]) - 0.035);
   return d;
 }
 
-export function randomSpot() {
+/** Somewhere with room for a fish: in one basin, or anywhere, larger ponds more often. */
+export function randomSpot(basin = 0): number[] {
+  if (shore !== CLASSIC) {
+    const { basins } = shore;
+    let at = Math.random() * basins.reduce((n, b) => n + b.area, 0);
+    const { spots } = basins.find((b) => (basin ? b.id === basin : (at -= b.area) < 0)) ?? basins[0];
+    return spots[(Math.random() * spots.length) | 0];
+  }
   for (let k = 0; k < 200; k++) {
     const x = rand(POOL_X0, POOL_X1),
       z = rand(POOL_Z0, POOL_Z1);
@@ -138,6 +195,7 @@ const DECK = [atH(1203, 688, DECK_Y), atH(1952, 668, DECK_Y), atH(2105, 818, DEC
 export const deckPoint = (u: number, v: number) => mix3(mix3(DECK[0], DECK[1], u), mix3(DECK[3], DECK[2], u), v);
 
 export const onDeck = (x: number, z: number) => {
+  if (shore !== CLASSIC) return false;
   const n = [0, 1, 2, 3];
   return n.every((i) => {
     const a = DECK[i],
@@ -172,7 +230,9 @@ export const SNOWMAN_SPOTS = [
 export const ROCK = toWorld(1118, 935);
 
 export const swimDist = (x: number, z: number) =>
-  settings.turtle ? Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2) : shoreDist(x, z);
+  settings.turtle && shore === CLASSIC
+    ? Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2)
+    : shoreDist(x, z);
 
 /* Every place a lamp can stand. The first ones are used first. */
 const FLOAT_SPOTS = [
