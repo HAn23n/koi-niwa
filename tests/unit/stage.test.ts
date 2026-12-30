@@ -108,6 +108,9 @@ describe('on the plot', () => {
     const [x, z, r] = breathU();
     expect([boats.length, wishes.length]).toEqual([5, 6]);
     expect(floatLamps().length).toBeGreaterThan(0);
+    // Each drifts about its place, and two must not pass through each other.
+    for (const [i, a] of floatLamps().entries())
+      for (const b of floatLamps().slice(i + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(0.32);
     for (const [px, pz] of [...boats, ...wishes].map((o) => [o.x, o.z]).concat(floatLamps(), [[x, z]])) {
       expect(shoreDist(px, pz)).toBeGreaterThan(0);
       expect(clearance(px, pz)).toBeGreaterThan(0);

@@ -378,7 +378,7 @@ function moorings() {
   if (!moored) {
     const { x, z } = openWater();
     moored = [];
-    for (const apart of [0.5, 0.24])
+    for (const apart of [0.5, 0.34])
       for (let k = 0; k < 800 && moored.length < 8; k++) {
         const d = 0.16 * Math.sqrt(k),
           px = x + Math.cos(k * 2.39996) * d,
