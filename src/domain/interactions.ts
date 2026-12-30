@@ -9,12 +9,15 @@ import { cam, camHit, followOrbit, screenToFrame, updateRect, viewport, worldToS
 import { pond } from '@/domain/fish';
 import { moveOrbit, orbit } from '@/domain/garden/orbit';
 import { place } from '@/domain/place';
-import { DECK_Y, onDeck, shoreDist } from '@/domain/pond';
+import { DECK_Y, basinAt, onDeck, shoreDist } from '@/domain/pond';
 import { settings } from '@/domain/settings';
 import { wishes } from '@/domain/wishes';
 import { ripple } from '@/domain/world';
 import { emit } from '@/domain/events';
 import { TAU, clamp, rand } from '@/shared/math';
+
+const HANDFUL = 6,
+  MOST_FOOD = 30;
 
 export function tap(cx: number, cy: number) {
   const [px, py] = screenToFrame(cx, cy),
@@ -71,7 +74,14 @@ export function tap(cx: number, cy: number) {
     const w = catPaw();
     if (Math.hypot(w[0] - x, w[2] - z) < 0.75) cat.t = Math.min(cat.t, 0.7);
   }
-  for (let k = 0; k < 6 && pond.pellets.length < 30; k++) {
+  // Food nobody eats in another pond makes room for this.
+  const here = basinAt(x, z);
+  while (pond.pellets.length > MOST_FOOD - HANDFUL) {
+    const old = pond.pellets.findIndex((p) => basinAt(p.x, p.z) !== here);
+    if (old < 0) break;
+    pond.pellets.splice(old, 1);
+  }
+  for (let k = 0; k < HANDFUL && pond.pellets.length < MOST_FOOD; k++) {
     const a = rand(0, TAU),
       r = rand(0.02, 0.17);
     pond.pellets.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, h: rand(0.05, 0.22), v: 0, t: 22 });

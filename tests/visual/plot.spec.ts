@@ -44,6 +44,10 @@ async function openStill(page: Page, scene: Partial<Settings> = {}, ponds: numbe
             'domain/garden/orbit',
             'domain/garden/plot',
             'engine/renderer',
+            'engine/viewport',
+            'domain/fish',
+            'engine/viewport',
+            'domain/fish',
             'engine/water',
           ].map(load),
         )),
@@ -131,4 +135,48 @@ test('waves cross their pond but not the land', async ({ page }) => {
   expect(seen.across).toBeGreaterThan(1e-3);
   expect(seen.land).toBeLessThan(1e-5);
   expect(seen.other).toBeLessThan(1e-5);
+});
+
+test('no shadow of the old bridge falls on the fish', async ({ page }) => {
+  await openStill(page);
+  const [there, beside] = await page.evaluate(() => {
+    const { m } = window as never as {
+      m: {
+        fish: { x: number; z: number; sx: Float32Array; sz: Float32Array }[];
+        setFish(n: number): void;
+        update(dt: number): void;
+        render(full: boolean): void;
+        targets: { fish: { f: WebGLFramebuffer; r: WebGLFramebuffer | null; w: number; h: number } };
+      };
+    };
+    m.setFish(8);
+    m.update(1 / 60);
+    // The same fish in a row across the big pond: how bright are they, on average?
+    return [-2.56, -3.3].map((z) => {
+      m.fish.forEach((f, i) => {
+        const dx = 1.1 + i * 0.14 - f.x,
+          dz = z - f.z;
+        f.sx.forEach((v, k) => (f.sx[k] = v + dx));
+        f.sz.forEach((v, k) => (f.sz[k] = v + dz));
+        f.x += dx;
+        f.z += dz;
+      });
+      m.render(true);
+      const canvas = document.querySelector('canvas')!,
+        gl = canvas.getContext('webgl2')!,
+        { width, height } = canvas,
+        data = new Uint8Array(width * height * 4);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.targets.fish.r ?? m.targets.fish.f);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      let light = 0,
+        cover = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        light += data[i] + data[i + 1] + data[i + 2];
+        cover += data[i + 3];
+      }
+      return light / cover;
+    });
+  });
+  expect(beside).toBeGreaterThan(0.3);
+  expect(there / beside).toBeGreaterThan(0.85);
 });

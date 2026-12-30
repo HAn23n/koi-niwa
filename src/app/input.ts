@@ -75,7 +75,9 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
   let mode: 'tap' | 'drag' | 'turn' | 'pair' = 'tap',
     from: Point = { x: 0, y: 0 },
     /** The ground under the pointer that drags. */
-    grabbed: number[] | null = null;
+    grabbed: number[] | null = null,
+    /** The last press was the right button on the garden. Its menu comes at the release, wherever that is. */
+    turned = false;
 
   const point = (e: PointerEvent): Point => ({ x: e.clientX, y: e.clientY });
 
@@ -97,9 +99,11 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
     grabbed = plotPoint(rest.x, rest.y);
   };
 
+  window.addEventListener('pointerdown', () => (turned = false), { signal, capture: true });
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      turned = e.button === 2;
       const middle = e.button === 1;
       if (middle || held.size > 1) return;
       const p = point(e);
@@ -148,5 +152,11 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
     },
     { signal, passive: false },
   );
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+  window.addEventListener(
+    'contextmenu',
+    (e) => {
+      if (turned || e.target === canvas) e.preventDefault();
+    },
+    { signal },
+  );
 }

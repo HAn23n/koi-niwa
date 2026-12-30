@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fish, pond, setFish, stepFish, syncFry } from '@/domain/fish';
 import { emptyCells } from '@/domain/garden/cells';
+import { followOrbit, setView, updateRect, viewport, worldToScreen } from '@/domain/camera';
+import { tap } from '@/domain/interactions';
+import { moveOrbit } from '@/domain/garden/orbit';
 import { closePlot, openPlot } from '@/domain/garden/plot';
 import { pets } from '@/domain/pets';
 import { basinAt, basins, shoreDist } from '@/domain/pond';
@@ -126,4 +129,23 @@ it('draws fewer leaves while the camera moves', () => {
     gardenSlices(0, hurry).reduce((n, s) => n + s.weight, 0) - plotScene().ground.cnt / 3;
   expect(triangles(false)).toBeGreaterThan(100_000);
   expect(triangles(true) / triangles(false)).toBeCloseTo(0.5, 2);
+});
+it('feeds one pond although food lies uneaten in another', () => {
+  const inPond = (id: number) => pond.pellets.filter((p) => basinAt(p.x, p.z) === id).length;
+  const lonely = basinAt(-5.5, -0.5),
+    home = basinAt(0, -3);
+  const throwFood = (x: number, z: number) => {
+    moveOrbit(x, z);
+    followOrbit();
+    const [sx, sy] = worldToScreen(x, 0, z);
+    tap(sx, sy);
+  };
+  Object.assign(viewport, { w: 960, h: 540 });
+  updateRect();
+  setView('pond', true);
+  for (let i = 0; i < 5; i++) throwFood(-5.5, -0.5);
+  expect(inPond(lonely)).toBe(30);
+  throwFood(0, -3);
+  expect(inPond(home)).toBe(6);
+  expect(pond.pellets.length).toBe(30);
 });

@@ -38,7 +38,7 @@ async function perform(page: Page, steps: Step[], wheel = 0) {
           }),
         );
       if (deltaY) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY, cancelable: true }));
-      const menu = new MouseEvent('contextmenu', { cancelable: true });
+      const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
       canvas.dispatchEvent(menu);
       return { before, after: { ...m.orbit }, pellets: m.pond.pellets.length, menuStopped: menu.defaultPrevented };
     },

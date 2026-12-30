@@ -76,3 +76,24 @@ for (const [width, height] of [
     }
   });
 }
+
+test('turning with the right button never opens the menu, wherever it ends', async ({ page }) => {
+  await openPond(page, '/?place=mine');
+  await page.evaluate(() => {
+    Object.assign(window, { menus: [] });
+    // Runs after the listeners of the page, which are on the window too.
+    window.addEventListener('contextmenu', (e) => {
+      setTimeout(() => (window as never as { menus: boolean[] }).menus.push(e.defaultPrevented));
+    });
+  });
+  const menus = () => page.evaluate(() => (window as never as { menus: boolean[] }).menus);
+  const dock = (await page.locator('.dock').boundingBox())!;
+  await page.mouse.move(640, 300);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(dock.x + 20, dock.y + 20, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await expect.poll(menus).toEqual([true]);
+  // A plain right click on the interface keeps its menu.
+  await page.mouse.click(dock.x + 20, dock.y + 20, { button: 'right' });
+  await expect.poll(menus).toEqual([true, false]);
+});

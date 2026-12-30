@@ -237,7 +237,7 @@ void main() {
     float n = abs(vn(c+uT*.3)-.5);
     cs = pow(1.-smoothstep(0., .17, n), 2.);
   }
-  float under = smoothstep(.62, .95, vP.x)*smoothstep(-2.95, -2.75, vP.z)*(1.-smoothstep(-2.38, -2.12, vP.z));
+  float under = smoothstep(.62, .95, vP.x)*smoothstep(-2.95, -2.75, vP.z)*(1.-smoothstep(-2.38, -2.12, vP.z))*(1.-uFree);
   dap *= 1.-.72*under;
   vec3 amb = mix(vec3(.20, .24, .19), vec3(.32, .36, .37), uWet)*uAmbC;
   vec3 c = base*shade*(amb+dif*dap*mix(vec3(1.05, .98, .82)*uSunC, vec3(.62, .66, .68)*uAmbC, uWet)+cs*.42*max(N.y, 0.)*(1.-uWet)*(1.-under)*uSunC+lamps(vP, N)*.9);

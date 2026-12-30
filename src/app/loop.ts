@@ -1,5 +1,7 @@
 /** The frame loop: simulate, move the water in fixed steps, draw, and lower the quality when frames come late. */
+import { cam } from '@/domain/camera';
 import { createPacer } from '@/domain/pacing';
+import { place } from '@/domain/place';
 import { graphics, pickGraphics, PROFILES, quality } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { update } from '@/domain/update';
@@ -39,6 +41,8 @@ export function createLoop(afterFrame: () => void, onError: (error: unknown) => 
     late = 0,
     frames = 0,
     refit = false,
+    /** The plot's camera moved in the last frame, whose cost the next one feels. */
+    moved = false,
     counted = { frames: 0, time: 0, cpu: 0 };
 
   const tick = (now: number) => {
@@ -68,10 +72,13 @@ export function createLoop(afterFrame: () => void, onError: (error: unknown) => 
     pending = Math.min(pending + dt, MAX_FRAME);
     for (; pending >= STEP; pending -= STEP) simStep();
     water.mix = pending / STEP;
+    const moves = place.kind === 'mine' && cam.moved;
     render(false);
     if (settings.stats) publishStats(elapsed, began, stopMeter());
     afterFrame();
-    if (++frames > WARM_UP && elapsed < 0.2 && settings.adapt) watchSpeed(elapsed);
+    // Moving over the plot costs twice a standing picture, and must not lower that one for the rest of the visit.
+    if (++frames > WARM_UP && elapsed < 0.2 && settings.adapt && !moves && !moved) watchSpeed(elapsed);
+    moved = moves;
   }
 
   /** Late frames add up and good ones pay back, so a single hiccup never costs quality. */
