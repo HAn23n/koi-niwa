@@ -1,5 +1,5 @@
 /** Clock and weather shared by the whole simulation, plus the ripples waiting for the water solver. */
-import { POOL_X0, POOL_Z0 } from '@/shared/projection';
+import { place } from '@/domain/place';
 
 export interface Pulse {
   d: number;
@@ -16,9 +16,9 @@ export const world = {
   pulses: [] as Pulse[],
   reducedMotion: false,
 };
-/** [x, z, radius, height] in pool coordinates. */
+/** [x, z, radius, height], measured from the corner of the water's frame. */
 export const drops: [number, number, number, number][] = [];
 
 export function ripple(x: number, z: number, r: number, a: number) {
-  if (drops.length < 200) drops.push([x - POOL_X0, z - POOL_Z0, r, a]);
+  if (drops.length < 200) drops.push([x - place.frame[0], z - place.frame[1], r, a]);
 }

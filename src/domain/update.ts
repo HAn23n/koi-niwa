@@ -17,7 +17,8 @@ import { stepCam } from '@/domain/camera';
 import { stepFireworks } from '@/domain/fireworks';
 import { fish, pond, stepFish } from '@/domain/fish';
 import { stepLeaves, stepRaft } from '@/domain/leaves';
-import { randomSpot } from '@/domain/pond';
+import { place } from '@/domain/place';
+import { randomSpot, shoreDist } from '@/domain/pond';
 import { settings } from '@/domain/settings';
 import { stepShi } from '@/domain/shishi';
 import { stepSky } from '@/domain/sky';
@@ -25,7 +26,7 @@ import { stepWaterfall } from '@/domain/waterfall';
 import { stepWish } from '@/domain/wishes';
 import { ripple, world } from '@/domain/world';
 import { clamp, rand } from '@/shared/math';
-import { POOL_X0, POOL_X1, POOL_Z0, POOL_Z1 } from '@/shared/projection';
+import { POOL_H, POOL_W } from '@/shared/projection';
 
 export function update(dt: number) {
   world.time += dt;
@@ -68,15 +69,15 @@ export function update(dt: number) {
   }
   pond.pellets = pond.pellets.filter((p) => p.t > 0);
   if (world.wet > 0.25) {
-    let n = dt * 170 * world.wet * settings.rainAmt;
+    const [x0, z0, w, h] = place.frame;
+    let n = dt * 170 * world.wet * settings.rainAmt * ((w * h) / (POOL_W * POOL_H));
     n = (n | 0) + (Math.random() < n % 1 ? 1 : 0);
     while (n--) {
-      ripple(
-        rand(POOL_X0 + 0.1, POOL_X1 - 0.1),
-        rand(POOL_Z0 + 0.1, POOL_Z1 - 0.1),
-        rand(0.015, 0.024),
-        -rand(0.016, 0.036),
-      );
+      const x = rand(x0 + 0.1, x0 + w - 0.1),
+        z = rand(z0 + 0.1, z0 + h - 0.1);
+      // In a garden of many ponds most of the rain falls on land.
+      if (place.kind === 'mine' && shoreDist(x, z) < 0) continue;
+      ripple(x, z, rand(0.015, 0.024), -rand(0.016, 0.036));
     }
   } else if (Math.random() < dt * 0.35) {
     const [x, z] = randomSpot();

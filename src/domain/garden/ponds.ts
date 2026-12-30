@@ -12,7 +12,9 @@ const SIGMA = 2,
   RADIUS = 5;
 /** A fish turns round in water this far from the shore, and needs a pond with a point this deep in. In metres. */
 const ROOM = 0.28,
-  HOME = 0.45;
+  HOME = 0.45,
+  /** How far into a stream still belongs to the pond. */
+  MOUTH = 0.1;
 
 const sampleX = (i: number) => PLOT[0] + (i + 0.5) * STEP;
 const sampleZ = (j: number) => PLOT[1] + (j + 0.5) * STEP;
@@ -48,8 +50,8 @@ function soften(cells: Uint8Array) {
   return blur(blur(wet, 1, 0), 0, 1);
 }
 
-/** Metres to the bank, positive in water. Every sample learns its nearest point of the bank from its neighbours. */
-function distances(wet: Float32Array) {
+/** For every sample the nearest of some points, each learnt from the neighbours. Points are offered first, then spread. */
+function nearest() {
   const near = new Float32Array(NX * NZ * 2).fill(1e6);
   const offer = (i: number, j: number, x: number, z: number) => {
     const o = (j * NX + i) * 2;
@@ -58,22 +60,6 @@ function distances(wet: Float32Array) {
       near[o + 1] = z;
     }
   };
-  for (let j = 0; j < NZ; j++)
-    for (let i = 0; i < NX; i++)
-      for (const [di, dj] of [
-        [1, 0],
-        [0, 1],
-      ]) {
-        if (i + di >= NX || j + dj >= NZ) continue;
-        const a = wet[j * NX + i] - 0.5,
-          b = wet[(j + dj) * NX + i + di] - 0.5;
-        if (a > 0 === b > 0) continue;
-        const t = a / (a - b),
-          x = sampleX(i + di * t),
-          z = sampleZ(j + dj * t);
-        offer(i, j, x, z);
-        offer(i + di, j + dj, x, z);
-      }
   const learn = (i: number, j: number, di: number, dj: number) => {
     const x = i + di,
       z = j + dj;
@@ -81,73 +67,95 @@ function distances(wet: Float32Array) {
     const p = (z * NX + x) * 2;
     offer(i, j, near[p], near[p + 1]);
   };
-  for (let j = 0; j < NZ; j++) {
-    for (let i = 0; i < NX; i++)
-      for (const [di, dj] of [
-        [-1, 0],
-        [-1, -1],
-        [0, -1],
-        [1, -1],
-      ])
-        learn(i, j, di, dj);
-    for (let i = NX - 1; i >= 0; i--) learn(i, j, 1, 0);
-  }
-  for (let j = NZ - 1; j >= 0; j--) {
-    for (let i = NX - 1; i >= 0; i--)
-      for (const [di, dj] of [
-        [1, 0],
-        [1, 1],
-        [0, 1],
-        [-1, 1],
-      ])
-        learn(i, j, di, dj);
-    for (let i = 0; i < NX; i++) learn(i, j, -1, 0);
-  }
+  const spread = () => {
+    // Down the plot and back up, each row both ways: enough for the news to reach every corner.
+    for (const s of [1, -1])
+      for (let r = 0; r < NZ; r++) {
+        const j = s > 0 ? r : NZ - 1 - r;
+        for (let c = 0; c < NX; c++) {
+          const i = s > 0 ? c : NX - 1 - c;
+          learn(i, j, -s, 0);
+          learn(i, j, -s, -s);
+          learn(i, j, 0, -s);
+          learn(i, j, s, -s);
+        }
+        for (let c = 0; c < NX; c++) learn(s > 0 ? NX - 1 - c : c, j, s, 0);
+      }
+    return near;
+  };
+  return { offer, spread };
+}
+
+/** Metres to the bank, positive in water. */
+function distances(wet: Float32Array) {
+  const { offer, spread } = nearest();
+  const cross = (i: number, j: number, di: number, dj: number) => {
+    if (i + di >= NX || j + dj >= NZ) return;
+    const a = wet[j * NX + i] - 0.5,
+      b = wet[(j + dj) * NX + i + di] - 0.5;
+    if (a > 0 === b > 0) return;
+    const t = a / (a - b),
+      x = sampleX(i + di * t),
+      z = sampleZ(j + dj * t);
+    offer(i, j, x, z);
+    offer(i + di, j + dj, x, z);
+  };
+  for (let j = 0; j < NZ; j++)
+    for (let i = 0; i < NX; i++) {
+      cross(i, j, 1, 0);
+      cross(i, j, 0, 1);
+    }
+  const near = spread();
   return wet.map(
     (w, o) => Math.hypot(near[o * 2] - sampleX(o % NX), near[o * 2 + 1] - sampleZ((o / NX) | 0)) * (w > 0.5 ? 1 : -1),
   );
 }
 
-/** Numbers the ponds a fish can live in. Two ponds joined by a narrow stream stay two. */
-function basinsOf(d: Float32Array) {
-  const basin = new Uint8Array(NX * NZ),
-    basins: Basin[] = [],
+/** The ponds a fish can live in. Two ponds joined by a narrow stream stay two. */
+function findBasins(d: Float32Array) {
+  const basins: Basin[] = [],
     seen = new Uint8Array(NX * NZ);
-  // Neighbours never leave the grid: the outermost samples are always land.
-  const around = (o: number) => [o - 1, o + 1, o - NX, o + NX];
-  let edge: number[] = [];
   for (let start = 0; start < d.length; start++) {
     if (seen[start] || d[start] <= ROOM) continue;
     const pool = [start];
     seen[start] = 1;
+    // Neighbours never leave the grid: its outermost samples are always land.
     for (let k = 0; k < pool.length; k++)
-      for (const n of around(pool[k]))
+      for (const n of [pool[k] - 1, pool[k] + 1, pool[k] - NX, pool[k] + NX])
         if (!seen[n] && d[n] > ROOM) {
           seen[n] = 1;
           pool.push(n);
         }
-    if (!pool.some((o) => d[o] >= HOME)) continue;
-    const id = basins.length + 1;
-    for (const o of pool) basin[o] = id;
-    basins.push({ id, area: 0, spots: pool.map((o) => [sampleX(o % NX), sampleZ((o / NX) | 0)]) });
-    edge.push(...pool);
+    if (pool.some((o) => d[o] >= HOME))
+      basins.push({ id: basins.length + 1, area: 0, spots: pool.map((o) => [sampleX(o % NX), sampleZ((o / NX) | 0)]) });
   }
-  // The shallows, and each half of a stream, belong to the nearest pond.
-  while (edge.length) {
-    const next: number[] = [];
-    for (const o of edge)
-      for (const n of around(o))
-        if (!basin[n] && d[n] > 0) {
-          basin[n] = basin[o];
-          next.push(n);
-        }
-    edge = next;
-  }
-  for (const id of basin) if (id) basins[id - 1].area += STEP * STEP;
-  return { basin, basins };
+  return basins;
 }
 
 export function buildShore(cells: Uint8Array): Shore {
-  const d = distances(soften(cells));
-  return { x0: PLOT[0], z0: PLOT[1], w: PLOT[2], h: PLOT[3], nx: NX, nz: NZ, d, ...basinsOf(d) };
+  const d = distances(soften(cells)),
+    basins = findBasins(d),
+    basin = new Uint8Array(NX * NZ),
+    { offer, spread } = nearest(),
+    sampleAt = (x: number, z: number) => Math.floor((z - PLOT[1]) / STEP) * NX + Math.floor((x - PLOT[0]) / STEP);
+  for (const { id, spots } of basins)
+    for (const [x, z] of spots) {
+      const o = sampleAt(x, z);
+      basin[o] = id;
+      offer(o % NX, (o / NX) | 0, x, z);
+    }
+  const near = spread();
+  // The bank as a fish knows it: water it could not turn round in, such as a stream, counts as land.
+  const swim = d.map((wet, o) => {
+    const x = near[o * 2],
+      z = near[o * 2 + 1];
+    if (!basins.length) return -1;
+    const spot = sampleAt(x, z),
+      room = d[spot] - Math.hypot(x - sampleX(o % NX), z - sampleZ((o / NX) | 0));
+    // Shallows and the mouth of a stream belong to the pond they open into.
+    if (wet > 0 && room > -MOUTH) basin[o] = basin[spot];
+    return room;
+  });
+  for (const id of basin) if (id) basins[id - 1].area += STEP * STEP;
+  return { x0: PLOT[0], z0: PLOT[1], w: PLOT[2], h: PLOT[3], nx: NX, nz: NZ, d, swim, basin, basins };
 }

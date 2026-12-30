@@ -1,7 +1,7 @@
 /** How the koi swim, feed, avoid each other and raise their fry. */
 import { found } from '@/domain/book';
 import { GROWN, grown, petLength, pets } from '@/domain/pets';
-import { randomSpot, swimDist } from '@/domain/pond';
+import { basinAt, basins, randomSpot, swimDist } from '@/domain/pond';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { ripple, world } from '@/domain/world';
@@ -11,6 +11,8 @@ import { toWorld } from '@/shared/projection';
 
 export interface Fish {
   id: number | null;
+  /** The basin it lives in; 0 in the classic garden. */
+  home: number;
   L0: number;
   x: number;
   z: number;
@@ -59,15 +61,30 @@ const START = [
   [1250, 570],
 ];
 
-function makeFish(i: number): Fish {
+/** The basin with the most room for one more. */
+const roomiest = () => {
+  let best = 0,
+    least = Infinity;
+  for (const { id, area } of basins()) {
+    const crowd = fish.filter((f) => f.home === id).length / area;
+    if (crowd < least) {
+      least = crowd;
+      best = id;
+    }
+  }
+  return best;
+};
+
+function makeFish(i: number, home = roomiest()): Fish {
   const kind = [0, 1, 2, 3, 4, 0, 5, 4, 1, 0, 2, 3, 0, 4, 1, 5, 0, 2][i % 18],
     hero = i < 5;
-  const [x, z] = hero ? toWorld(START[i][0], START[i][1]) : randomSpot();
+  const [x, z] = hero && !home ? toWorld(START[i][0], START[i][1]) : randomSpot(home);
   const a = rand(0, TAU),
     L0 = hero ? petLength(i) : rand(0.36, 0.56),
     L = L0 * settings.fishSz;
   return {
     id: hero ? i : null,
+    home,
     L0,
     x,
     z,
@@ -80,7 +97,7 @@ function makeFish(i: number): Fish {
     ph: rand(0, 6),
     sp: 0.1,
     cr: rand(0.11, 0.18),
-    goal: randomSpot(),
+    goal: randomSpot(home),
     gt: rand(6, 14),
     bend: 0,
     pec: rand(0, 6),
@@ -106,7 +123,7 @@ export function stepFish(f: Fish, dt: number) {
   let bd = 9;
   for (const p of pond.pellets) {
     const d = Math.hypot(p.x - hx, p.z - hz);
-    if (d < bd) {
+    if (d < bd && basinAt(p.x, p.z) === f.home) {
       bd = d;
       feed = p;
     }
@@ -124,7 +141,7 @@ export function stepFish(f: Fish, dt: number) {
       pond.pellets.splice(pond.pellets.indexOf(feed), 1);
       ripple(feed.x, feed.z, 0.035, 0.01);
       f.nib = 0.35;
-      f.goal = randomSpot();
+      f.goal = randomSpot(f.home);
       f.gt = 9;
       ate(f);
     }
@@ -133,7 +150,8 @@ export function stepFish(f: Fish, dt: number) {
     pond.hover &&
     pond.hoverTime > 0.7 &&
     pets[f.id].meals >= 30 &&
-    Math.hypot(pond.hover[0] - f.x, pond.hover[1] - f.z) < 2.4
+    Math.hypot(pond.hover[0] - f.x, pond.hover[1] - f.z) < 2.4 &&
+    basinAt(pond.hover[0], pond.hover[1]) === f.home
   ) {
     const q = f.id * 1.257 + world.time * 0.12;
     tx = pond.hover[0] + Math.cos(q) * 0.24;
@@ -142,7 +160,7 @@ export function stepFish(f: Fish, dt: number) {
     rate = 1.2;
     sp = clamp(Math.hypot(tx - f.x, tz - f.z) * 0.7, 0.07, 0.32);
   } else if (Math.hypot(tx - f.x, tz - f.z) < 0.25 || f.gt < 0) {
-    f.goal = randomSpot();
+    f.goal = randomSpot(f.home);
     f.gt = rand(8, 18);
     f.ty = rand(-0.26, -0.07);
   }
@@ -244,7 +262,7 @@ export function syncFry() {
   pond.fry = want.map(([m, i]) => {
     let o = pond.fry.find((q) => q.mom === m.id && q.slot === i);
     if (!o) {
-      o = makeFish(20 + m.id * 3 + i);
+      o = makeFish(20 + m.id * 3 + i, m.home);
       const k = [m.kind, m.kind, (m.kind + 2) % 6][i];
       Object.assign(o, {
         id: null,

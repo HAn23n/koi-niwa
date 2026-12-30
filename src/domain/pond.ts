@@ -102,6 +102,8 @@ export interface Shore {
   nz: number;
   /** Metres to the shore, positive in water. */
   d: Float32Array;
+  /** The same for a fish, which does not enter streams. */
+  swim: Float32Array;
   /** Which basin a sample belongs to; 0 = none. */
   basin: Uint8Array | null;
   basins: Basin[];
@@ -115,6 +117,7 @@ const CLASSIC: Shore = {
   nx: NAV_NX,
   nz: NAV_NZ,
   d: navGrid,
+  swim: navGrid,
   basin: null,
   basins: [],
 };
@@ -134,8 +137,8 @@ export function basinAt(x: number, z: number) {
   return !basin || i < 0 || j < 0 || i >= nx || j >= nz ? 0 : basin[j * nx + i];
 }
 
-export function shoreDist(x: number, z: number) {
-  const { x0, z0, w, h, nx, nz, d } = shore,
+function sample(d: Float32Array, x: number, z: number) {
+  const { x0, z0, w, h, nx, nz } = shore,
     u = clamp(((x - x0) / w) * nx - 0.5, 0, nx - 1.01),
     v = clamp(((z - z0) / h) * nz - 0.5, 0, nz - 1.01),
     i = u | 0,
@@ -145,6 +148,7 @@ export function shoreDist(x: number, z: number) {
     o = j * nx + i;
   return mix(mix(d[o], d[o + 1], a), mix(d[o + nx], d[o + nx + 1], a), b);
 }
+export const shoreDist = (x: number, z: number) => sample(shore.d, x, z);
 
 const inOpenWater = (x: number, z: number) => {
   const p = toPix(x, 0, z);
@@ -229,10 +233,11 @@ export const SNOWMAN_SPOTS = [
 /* The rock where the turtle basks */
 export const ROCK = toWorld(1118, 935);
 
-export const swimDist = (x: number, z: number) =>
-  settings.turtle && shore === CLASSIC
-    ? Math.min(shoreDist(x, z), Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2)
-    : shoreDist(x, z);
+/** Room for a fish: to the shore, or to the turtle's rock. */
+export const swimDist = (x: number, z: number) => {
+  const d = sample(shore.swim, x, z);
+  return settings.turtle && shore === CLASSIC ? Math.min(d, Math.hypot(x - ROCK[0], z - ROCK[1]) - 0.2) : d;
+};
 
 /* Every place a lamp can stand. The first ones are used first. */
 const FLOAT_SPOTS = [
