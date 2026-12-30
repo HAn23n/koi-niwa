@@ -1,7 +1,6 @@
 /** The player's own garden from every side, drawn like the scenes in visual.spec.ts: fixed moments, fixed chance. */
-import type { Page } from '@playwright/test';
 import type { Settings } from '../../src/domain/settings';
-import { openLab } from '../support/lab';
+import { openStill } from '../support/still';
 import { expect, test } from '../support/pond';
 
 const SCENES: Record<string, { degrees?: number; height?: number; scene?: Partial<Settings> }> = {
@@ -14,65 +13,6 @@ const SCENES: Record<string, { degrees?: number; height?: number; scene?: Partia
   rain: { degrees: 45, scene: { weather: 'rain' } },
   winter: { degrees: 45, scene: { theme: 'winter' } },
 };
-
-/**
- * Opens the plot in the lab with the clock and chance held still, and leaves its modules in `window.m`. `ponds` are
- * round ones to dig instead of the starter garden: x, z, radius.
- */
-async function openStill(page: Page, scene: Partial<Settings> = {}, ponds: number[][] = []) {
-  await page.clock.setFixedTime(new Date('2026-01-03T12:00:00Z'));
-  await openLab(page);
-  await page.evaluate(
-    async ([patch, dig]) => {
-      window.requestAnimationFrame = () => 0;
-      const canvas = document.querySelector('canvas')!;
-      canvas.style.cssText = 'display:block;width:960px;height:540px';
-      let z = 12345;
-      Math.random = () => (z = (z * 16807) % 2147483647) / 2147483647;
-      const load = (path: string) => import(`/src/${path}.ts`);
-      const m = Object.assign(
-        {},
-        ...(await Promise.all(
-          [
-            'app/pond',
-            'app/state',
-            'ui/overlay',
-            'domain/camera',
-            'domain/settings',
-            'domain/update',
-            'domain/world',
-            'domain/garden/cells',
-            'domain/garden/layout',
-            'domain/garden/orbit',
-            'domain/garden/plot',
-            'engine/renderer',
-            'engine/viewport',
-            'domain/fish',
-            'engine/viewport',
-            'domain/fish',
-            'engine/water',
-          ].map(load),
-        )),
-      );
-      Object.assign(window, { m });
-      const cells = dig.length ? m.emptyCells() : m.starterCells();
-      for (const [x, zz, radius] of dig) m.paint(cells, x, zz, radius, 1);
-      m.openPlot({ water: m.encodeCells(cells), items: [] });
-      Object.assign(m.settings, patch);
-      m.startPond(canvas, m.createOverlay);
-      await new Promise<void>((done) => {
-        const off = m.app.subscribe(() => {
-          if (m.app.get().status === 'ready') {
-            off();
-            done();
-          }
-        });
-      });
-      m.world.nextBolt = 60;
-    },
-    [scene, ponds] as const,
-  );
-}
 
 for (const [name, { degrees = 0, height = 5, scene }] of Object.entries(SCENES)) {
   test(`plot-${name}`, async ({ page }) => {

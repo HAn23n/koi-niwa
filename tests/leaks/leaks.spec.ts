@@ -81,14 +81,14 @@ test('stopping halfway through loading is clean too', async ({ page }) => {
 
 test('the new plot leaves nothing behind', async ({ page }) => {
   for (let i = 0; i < 2; i++) {
-    const running = await page.evaluate(async () => {
+    const triangles = await page.evaluate(async () => {
       const load = (path: string) => import(`/src/${path}.ts`);
-      const [{ startPond }, { app }, { createOverlay }, { openPlot }] = await Promise.all(
-        ['app/pond', 'app/state', 'ui/overlay', 'domain/garden/plot'].map(load),
+      const [{ startPond }, { app }, { createOverlay }, { openPlot, garden }, { plotScene }] = await Promise.all(
+        ['app/pond', 'app/state', 'ui/overlay', 'domain/garden/plot', 'scenes/plot'].map(load),
       );
       openPlot();
+      openPlot({ ...garden.layout, items: [{ id: 'bush', x: 30, z: 8, turn: 1 }] });
       const pond = startPond(document.querySelector('canvas')!, createOverlay);
-      const { live } = window as never as { live: Record<string, Set<unknown>> };
       await new Promise<void>((done) => {
         const off = app.subscribe(() => {
           if (app.get().status !== 'ready') return;
@@ -97,12 +97,11 @@ test('the new plot leaves nothing behind', async ({ page }) => {
         });
       });
       await new Promise((done) => setTimeout(done, 700));
-      const count = live.Buffer.size;
       pond.dispose();
-      return count;
+      return plotScene().ground.cnt / 3;
     });
-    // One buffer for every square of plants at least, so the plot really was there.
-    expect(running).toBeGreaterThan(100);
+    // The plot really was there.
+    expect(triangles).toBeGreaterThan(100_000);
     expect(total(await liveObjects(page))).toBe(0);
   }
 });

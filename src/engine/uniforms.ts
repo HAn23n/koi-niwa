@@ -37,6 +37,9 @@ export function bindProgram(p: Program) {
   if (p.u.uCP) gl.uniform3f(p.u.uCP, cam.p[0], cam.p[1], cam.p[2]);
   if (p.u.uCV) gl.uniform4f(p.u.uCV, Math.sin(cam.a), Math.cos(cam.a), FOCAL, 0);
   gl.uniform2f(p.u.uYaw, Math.cos(cam.yaw), Math.sin(cam.yaw));
+  // Nothing is moved, except what drawPlaced puts somewhere.
+  if (p.u.uAt) gl.uniform3f(p.u.uAt, 0, 0, 0);
+  if (p.u.uTurn) gl.uniform2f(p.u.uTurn, 1, 0);
   gl.uniform2f(p.u.uDepth, place.depth[0], place.depth[1]);
   bindFrame(p);
   const UW_ = cam.mode === 'under';

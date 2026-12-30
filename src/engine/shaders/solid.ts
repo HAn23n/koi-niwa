@@ -1,6 +1,6 @@
 /** Ground, bridge, rocks, trunks, lanterns and snow. */
 import { prog } from '@/engine/gpu';
-import { CAM, LIT, MIST, NOISE, PET, UWG } from '@/engine/shaders/chunks';
+import { CAM, LIT, MIST, NOISE, PET, PLACED, UWG } from '@/engine/shaders/chunks';
 
 export const solidProgram = prog(
   `
@@ -13,13 +13,14 @@ out vec3 vP, vN;
 out vec4 vU;
 ` +
     CAM +
+    PLACED +
     `
 uniform mat4 uSMm;
 void main() {
-  vP = aP;
-  vN = aN;
+  vP = turned(aP)+uAt;
+  vN = turned(aN);
   vU = aU;
-  vec3 p = aP;
+  vec3 p = vP;
   if (uMode == 1) {
     gl_Position = uSMm*vec4(p, 1);
     return;
@@ -80,7 +81,23 @@ void main() {
     float n = fbm(vP.xz*9.);
     alb = mix(vec3(.020, .026, .012), vec3(.060, .050, .026), n);
     alb = mix(alb, mossC(vP), smoothstep(.60-.25*uMoss, .72-.22*uMoss, fbm(vP.xz*3.1+8.))*uMoss*.85);
-    if (vU.y<.6)alb = mix(vec3(.012, .022, .008), vec3(.035, .060, .018), smoothstep(.35, .65, fbm(vP.xz*26.+vP.y*31.)));
+    float wild = vU.y<.6?1.:0., litter = fbm(vP.xz*26.+vP.y*31.);
+    if (uFree>.5) {
+      /* A moss lawn: wide patches, cushions as wide as a hand, tufts, and a grain. What is too fine to see fades out */
+      vec2 q = vP.xz, r = mat2(.8, .6, -.6, .8)*q;
+      float px = fwidth(q.x)+fwidth(q.y), wide = fbm(q*.45+3.), patchy = vn(q*2.3+wide*3.);
+      vec2 c = vec2(vn(q*9.+patchy*2.), vn(q*9.5+31.))-.5, f = (vec2(vn(r*34.), vn(r*36.+17.))-.5)*(1.-smoothstep(.6, 1.7, px*34.));
+      float grain = (fbm(q*70.+vP.y*55.)-.5)*(1.-smoothstep(.6, 1.7, px*70.));
+      vec3 lawn = mix(vec3(.020, .046, .011), vec3(.072, .125, .024), clamp(.5+(c.x+c.y)*.45+(f.x+f.y)*.42+grain*.9+(wide-.5)*.7, 0., 1.));
+      lawn = mix(lawn, lawn*vec3(1.20, 1.05, .9), smoothstep(.45, .75, patchy*.6+wide*.4));
+      lawn *= .55+.45*smoothstep(.0, .09, vP.y);
+      /* Bare earth shows where the bank falls to the water, and here and there */
+      alb = mix(alb, lawn, smoothstep(.0, .03, vP.y+.05*(n-.55))*(1.-.7*smoothstep(.70, .82, fbm(q*1.1+20.)+.12*(1.-uMoss))));
+      N = normalize(N+vec3(c.x, 0., c.y)*.45+vec3(f.x, 0., f.y)*.9);
+      wild = 1.-smoothstep(.42, .82, vU.y+.25*(patchy-.5));
+      litter = mix(litter, .5, smoothstep(.3, 1.1, px*26.));
+    }
+    if (wild>.0)alb = mix(alb, mix(vec3(.012, .022, .008), vec3(.035, .060, .018), smoothstep(.35, .65, litter)), wild);
     float pa = smoothstep(.35, .65, vU.x+(n-.5)*.5);
     if (pa>.01) {
       vec3 v1 = vor(vP.xz*38.), v2 = vor(vP.xz*71.+5.);
@@ -185,7 +202,17 @@ void main() {
     else if(k<8.5) {
       alb = vec3(.70, .45, .10);
       gl = .5;
-    } else alb = mix(vec3(.055, .034, .022), vec3(.17, .11, .07), n2);
+    } else if(k<9.5)alb = mix(vec3(.055, .034, .022), vec3(.17, .11, .07), n2);
+    else {
+      /* Dark foliage: what is seen between the leaves of a bush */
+      vec3 g = abs(N);
+      vec3 lf = vor((g.y>max(g.x, g.z)?vP.xz:g.x>g.z?vP.zy:vP.xy)*28.);
+      alb = mix(vec3(.020, .054, .016), vec3(.076, .158, .040), lf.z*.7+.3*n2)*mix(1., .4, smoothstep(.1, .5, lf.x));
+      alb = mix(alb, vec3(.085, .030, .007)*(.5+lf.z), uFall*.75*smoothstep(.43, .60, fbm(vP.xz*1.5+9.)));
+      N = normalize(N+vec3(lf.z-.5, lf.x-.4, fract(lf.z*7.)-.5)*.7);
+      ao = .8+.5*vU.x;
+      gl = .02;
+    }
     /* Wet and green where the water reaches */
     if (k<1.5)alb = mix(alb, vec3(.030, .050, .016), smoothstep(.075, .0, vP.y+.03*(n-.5))*.75);
   } else if(m>2.55&&m<2.85) {
@@ -279,7 +306,7 @@ void main() {
   if (uSnow>.5&&m<3.5) {
     vec3 G = normalize(vN);
     float th = m<.5?mix(.36, .52, smoothstep(.3, .6, vU.x)):m<1.5?(abs(vU.w-.3)<.002?.42:.60):m<2.5?.50:m<2.85?.75:m<3.05?.42:m<3.15?.72:.56;
-    float sn = m>2.955&&m<2.985&&vU.w>1.5?step(vU.w, 2.5)*smoothstep(.55, .35, vU.x+.5*vn(vP.xz*30.)):m>2.88&&m<2.95?1.:snowK(vP, G.y*(m<.5?1.05:1.)-(m>.5&&m<1.5?.10*vn(vP.xz*2.1):0.), th);
+    float sn = m>2.955&&m<2.985&&vU.w>9.5?snowK(vP, G.y*.8, th):m>2.955&&m<2.985&&vU.w>1.5?step(vU.w, 2.5)*smoothstep(.55, .35, vU.x+.5*vn(vP.xz*30.)):m>2.88&&m<2.95?1.:snowK(vP, G.y*(m<.5?1.05:1.)-(m>.5&&m<1.5?.10*vn(vP.xz*2.1):0.), th);
     alb = mix(alb, SNOW*(.93+.07*vn(vP.xz*60.)), sn);
     N = normalize(mix(N, G+(vec3(vn(vP.xz*17.), .5, vn(vP.zx*17.+4.))-.5)*.25, sn));
     ao = mix(ao, min(1., ao+.35), sn);

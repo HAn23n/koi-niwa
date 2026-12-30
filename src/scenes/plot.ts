@@ -1,26 +1,13 @@
-/** The player's own garden: bare ground with its ponds, and plants on every dry spot. The ground follows the ponds. */
+/** The ground of the player's own garden, which follows its ponds. What stands on it is in `scenes/items`. */
 import { CELL, PLOT } from '@/domain/garden/cells';
 import { shoreDist } from '@/domain/pond';
 import { ground } from '@/domain/terrain';
 import { gpuReady } from '@/engine/gpu';
-import {
-  type Geometry,
-  type LeafBatch,
-  type LeafData,
-  type Mesh,
-  leafBatch,
-  staticMesh,
-  upload,
-  vert,
-} from '@/engine/mesh';
-import { addLeaf } from '@/scenes/builders';
-import { createRng } from '@/scenes/random';
-import { linearRgb, mix3, normalize, once, valueNoise } from '@/shared/math';
+import { type Geometry, type Mesh, staticMesh, upload, vert } from '@/engine/mesh';
+import { once } from '@/shared/math';
 
 export interface PlotScene {
   ground: Mesh;
-  /** One batch for each square of the plot, so what is out of view can be left out. */
-  plants: LeafBatch[];
 }
 
 const [X0, Z0, W, H] = PLOT;
@@ -91,39 +78,7 @@ function buildGround() {
   });
 }
 
-const SQUARE = 2,
-  TRIES = 2100;
-
-// shortcut: stand-in leaves that only weigh as much as a full garden, replaced by placed plants in phase 2
-function buildPlants() {
-  const rng = createRng(2026),
-    batches: LeafBatch[] = [];
-  for (let x0 = X0; x0 < X0 + W; x0 += SQUARE)
-    for (let z0 = Z0; z0 < Z0 + H; z0 += SQUARE) {
-      const leaves: LeafData[] = [];
-      for (let i = 0; i < TRIES; i++) {
-        const x = rng(x0, x0 + SQUARE),
-          z = rng(z0, z0 + SQUARE);
-        if (shoreDist(x, z) >= -0.25) continue;
-        const height = rng(0, 0.5) * valueNoise(x * 1.7, z * 1.7);
-        addLeaf(
-          leaves,
-          [x, ground(x, z) + height, z],
-          rng(0.05, 0.09),
-          normalize([rng(-1, 1), rng(0, 0.5), rng(-1, 1)]),
-          0.6,
-          normalize([rng(-0.5, 0.5), 1, rng(-0.5, 0.5)]),
-          0.45 + height,
-          mix3(linearRgb(38, 74, 26), linearRgb(116, 150, 52), rng()),
-          0,
-        );
-      }
-      if (leaves.length) batches.push(leafBatch(4, 2, leaves.length, leaves));
-    }
-  return batches;
-}
-
-export const plotScene = once((): PlotScene => ({ ground: buildGround(), plants: buildPlants() }));
+export const plotScene = once((): PlotScene => ({ ground: buildGround() }));
 
 /** Fits the ground to the ponds as they are now, in the buffers it already has. */
 export function reshapeGround() {

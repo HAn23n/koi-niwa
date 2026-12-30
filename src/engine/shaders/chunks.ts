@@ -53,6 +53,15 @@ vec3 rayOf(vec2 uv) {
 }
 `;
 
+/** Puts a model built around the origin where it stands in the plot, turned by quarter turns. */
+export const PLACED = `
+uniform vec3 uAt;   /* Where a placed item stands; 0 for everything else */
+uniform vec2 uTurn; /* Cosine and sine of its turn; (1, 0) for everything else */
+vec3 turned(vec3 q) {
+  return vec3(uTurn.x*q.x+uTurn.y*q.z, q.y, uTurn.x*q.z-uTurn.y*q.x);
+}
+`;
+
 /** Water height at a point of the pool, between the last two steps of the simulation. */
 export const WAVE = `
 uniform sampler2D uH;
@@ -229,7 +238,9 @@ float gobo(vec3 p) {
   vec2 q = p.xz-LD.xz/LD.y*p.y;
   float n = fbm(q*1.25+vec2(4.+uT*.012, 1.7));
   float b = .17*smoothstep(-1.5, -2.2, q.x)*smoothstep(-4.6, -3.9, q.y)+.13*smoothstep(.5, .9, q.x)*smoothstep(-3.2, -2.9, q.y)*smoothstep(-1.9, -2.2, q.y)+.04*smoothstep(.4, 1.4, q.x)*smoothstep(-4.8, -5.2, q.y);
-  return smoothstep(.41, .54, n+b*(1.-uFree))*uSun;
+  float k = smoothstep(.41-.07*uFree, .54+.07*uFree, n+b*(1.-uFree));
+  /* No trees stand around the player's own garden, so its shade is thinner */
+  return mix(k, 1., .45*uFree)*uSun;
 }
 float shad(vec3 p, float bias) {
   vec3 s = (uSMm*vec4(p, 1)).xyz*.5+.5;
@@ -266,17 +277,18 @@ out float vG, vAO;
 flat out vec4 vC;
 ` +
   CAM +
+  PLACED +
   NOISE +
   LIT +
   `
 /* iP: position and size; iA: leaf axis and width; iN: facing and shade; iC: colour and kind */
 void main() {
   float k = iC.w, t = aT.x, s = aT.y, sz = iP.w*uGrow;
-  vec3 A = normalize(iA.xyz), N = normalize(iN.xyz);
+  vec3 P = turned(iP.xyz)+uAt, A = normalize(turned(iA.xyz)), N = normalize(turned(iN.xyz));
   vec3 B = normalize(cross(N, A));
   N = cross(A, B);
-  float gust = (.55+.45*sin(uT*.5+iP.x*.8+iP.z*.5)+.7*uWet)*uWind;
-  float ph = iP.x*7.+iP.y*5.+iP.z*9.;
+  float gust = (.55+.45*sin(uT*.5+P.x*.8+P.z*.5)+.7*uWet)*uWind;
+  float ph = P.x*7.+P.y*5.+P.z*9.;
   float a1 = sin(uT*1.7+ph)*.6+sin(uT*2.9+ph*1.7)*.4;
   float w, bend;
   if (k<.5) {
@@ -299,12 +311,12 @@ void main() {
   vec3 B2 = normalize(cross(N2, A2));
   float cup = (k>.5&&k<1.5||k>3.5)?.10+.30*fract(ph*.71):.16;
   float wav = (k>.5&&k<1.5||k>3.5)?(sin(t*9.+s*2.+ph)*.030+sin(t*17.-ph)*.010)*abs(s):0.;
-  vec3 p = iP.xyz+A2*t*sz+B2*s*w*iA.w*sz*.5+N2*sz*(-bend*t*t*.5+cup*w*iA.w*.5*s*s+wav);
+  vec3 p = P+A2*t*sz+B2*s*w*iA.w*sz*.5+N2*sz*(-bend*t*t*.5+cup*w*iA.w*.5*s*s+wav);
   vec3 n = normalize(N2+A2*bend*t-B2*cup*2.*s*.8);
   if (k<3.5) {
-    vec2 wd = vec2(sin(uT*.8+iP.x*1.3+iP.z), cos(uT*.63+iP.z*1.7))*gust;
+    vec2 wd = vec2(sin(uT*.8+P.x*1.3+P.z), cos(uT*.63+P.z*1.7))*gust;
     p += vec3(wd.x, 0., wd.y)*(k>.5&&k<1.5?.012:.006);
-    if (k>.5&&k<1.5)p.y += sin(uT*.9+iP.x*2.)*.006*gust;
+    if (k>.5&&k<1.5)p.y += sin(uT*.9+P.x*2.)*.006*gust;
   }
   vP = p;
   vN = n;
@@ -316,7 +328,7 @@ void main() {
     gl_Position = uSMm*vec4(p, 1);
     return;
   }
-  vG = gobo(iP.xyz);
+  vG = gobo(P);
   if (k>.5&&k<1.5)vG = max(vG, .45+.5*smoothstep(.42, .5, fract(ph*.53)));
   if (k>1.5&&k<2.5||k>.2&&k<.5)vG = max(vG, .62);
   if (uMode == 2)p.y = -p.y;

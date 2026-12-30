@@ -4,7 +4,7 @@ import { emptyCells, starterCells } from '@/domain/garden/cells';
 import { followOrbit, setView, updateRect, viewport, worldToScreen } from '@/domain/camera';
 import { tap } from '@/domain/interactions';
 import { moveOrbit } from '@/domain/garden/orbit';
-import { encodeCells } from '@/domain/garden/layout';
+import { type Item, encodeCells } from '@/domain/garden/layout';
 import { closePlot, garden, openPlot } from '@/domain/garden/plot';
 import { pets } from '@/domain/pets';
 import { basinAt, basins, shoreDist } from '@/domain/pond';
@@ -13,6 +13,7 @@ import { update } from '@/domain/update';
 import { drops, ripple, world } from '@/domain/world';
 import { STRIDE } from '@/engine/mesh';
 import { gardenSlices } from '@/engine/scene';
+import { itemModel } from '@/scenes/items';
 import { plotScene } from '@/scenes/plot';
 
 beforeEach(() => {
@@ -103,15 +104,6 @@ it('rains on the water of the whole plot, and not on land', () => {
   expect(Math.min(...xs)).toBeLessThan(-5);
   expect(Math.max(...xs)).toBeGreaterThan(5);
 });
-it('grows as many leaves as the classic garden, all on dry land', () => {
-  const { plants } = plotScene();
-  const triangles = plants.reduce((n, b) => n + (b.n * b.cnt) / 3, 0);
-  expect(triangles).toBeGreaterThan(1_000_000);
-  for (const b of plants) {
-    expect(b.bins).toHaveLength(1);
-    for (let i = 0; i < b.n; i++) expect(shoreDist(b.d[i * 16], b.d[i * 16 + 2])).toBeLessThan(0);
-  }
-});
 it('covers the plot and the land around it as far as the camera sees, with its water open', () => {
   const { d, n } = plotScene().ground;
   const at = (i: number) => [d[i * STRIDE], d[i * STRIDE + 1], d[i * STRIDE + 2]];
@@ -127,9 +119,16 @@ it('covers the plot and the land around it as far as the camera sees, with its w
   for (const [x, y, z] of points) expect(y > 0).toBe(shoreDist(x, z) <= 0);
 });
 it('draws a share of the leaves', () => {
-  const triangles = (some: number) =>
-    gardenSlices(0, some).reduce((n, s) => n + s.weight, 0) - plotScene().ground.cnt / 3;
-  expect(triangles(1)).toBeGreaterThan(100_000);
+  const items = [0, 1, 2].map((i): Item => ({ id: 'bush', x: 26 + i * 4, z: 8, turn: 0 }));
+  openPlot({ ...garden.layout, items });
+  Object.assign(viewport, { w: 960, h: 540 });
+  followOrbit();
+  updateRect();
+  // Without the ground and the cores of the bushes.
+  const { solid, leaves } = itemModel('bush'),
+    bare = (plotScene().ground.cnt + 3 * solid!.cnt) / 3,
+    triangles = (some: number) => gardenSlices(0, some).reduce((n, s) => n + s.weight, 0) - bare;
+  expect(triangles(1)).toBe((3 * leaves!.n * leaves!.cnt) / 3);
   expect(triangles(0.5) / triangles(1)).toBeCloseTo(0.5, 2);
 });
 it('feeds one pond although food lies uneaten in another', () => {
