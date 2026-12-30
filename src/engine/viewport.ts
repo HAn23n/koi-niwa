@@ -1,5 +1,6 @@
 /** Canvas size and the off-screen buffers that follow it. */
 import { updateRect, viewport } from '@/domain/camera';
+import { place } from '@/domain/place';
 import { graphics, quality } from '@/domain/quality';
 import { type Target, gl, register, target } from '@/engine/gpu';
 import { type Layer, createLayer, restartLayers } from '@/engine/layers';
@@ -12,8 +13,25 @@ interface Targets {
   /** The still garden and its reflection. */
   garden: Layer;
   mirror: Layer;
+  /** The finished picture, before it is stretched over the canvas. The full size has none: it draws there at once. */
+  page: Target | null;
 }
+/** The buffers in use: one of `sets`. */
 export const targets = {} as Targets;
+/** The full size first, then smaller ones for the moments when the plot's camera moves: near, and far out. */
+let sets: Targets[] = [];
+const SMALLER = [0.45, 0.36];
+/** Which of the sets is in use. */
+export let detail = 0;
+/** Nothing has been drawn in the buffers yet. */
+export let fresh = true;
+export function setDetail(n: number) {
+  detail = n;
+  fresh = false;
+  Object.assign(targets, sets[n]);
+}
+/** The garden and its reflection at full size, also while a smaller set is in use. */
+export const sharpLayers = () => [sets[0].garden, sets[0].mirror];
 let owned: { free(): void }[] = [];
 
 const own = <T extends { free(): void }>(thing: T): T => {
@@ -33,15 +51,26 @@ const freeTargets = () => {
 };
 register({ create() {}, destroy: freeTargets });
 
-function makeTargets(w: number, h: number, samples: number) {
-  freeTargets();
+function makeSet(w: number, h: number, samples: number, small: boolean): Targets {
   const half = [Math.max(2, (w / 2) | 0), Math.max(2, (h / 2) | 0)] as const;
-  targets.fish = own(target(w, h, samples));
-  targets.top = own(target(w, h, samples));
-  targets.refl = own(target(...half, samples));
-  targets.shade = own(target(Math.max(2, (w / 10) | 0), Math.max(2, (h / 10) | 0)));
-  targets.garden = own(createLayer(0, w, h, samples));
-  targets.mirror = own(createLayer(2, ...half, samples));
+  return {
+    fish: own(target(w, h, samples)),
+    top: own(target(w, h, samples)),
+    refl: own(target(...half, samples)),
+    shade: own(target(Math.max(2, (w / 10) | 0), Math.max(2, (h / 10) | 0))),
+    garden: own(createLayer(0, w, h, samples)),
+    mirror: own(createLayer(2, ...half, samples)),
+    page: small ? own(target(w, h)) : null,
+  };
+}
+
+function makeTargets(w: number, h: number, samples: number, scales: number[] = []) {
+  freeTargets();
+  sets = [1, ...scales].map((k) =>
+    makeSet(Math.max(2, (w * k) | 0), Math.max(2, (h * k) | 0), k < 1 ? Math.min(2, samples) : samples, k < 1),
+  );
+  setDetail(0);
+  fresh = true;
   restartLayers();
 }
 
@@ -56,7 +85,7 @@ export function resize() {
     scale = Math.min(density, budget) * quality.scale;
   canvas.width = Math.max(2, (viewport.w * scale) | 0);
   canvas.height = Math.max(2, (viewport.h * scale) | 0);
-  makeTargets(canvas.width, canvas.height, graphics.msaa);
+  makeTargets(canvas.width, canvas.height, graphics.msaa, place.kind === 'mine' ? SMALLER : []);
   updateRect();
 }
 

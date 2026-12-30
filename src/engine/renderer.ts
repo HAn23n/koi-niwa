@@ -19,7 +19,7 @@ import { leafProgram } from '@/engine/shaders/leaves';
 import { underProgram } from '@/engine/shaders/underwater';
 import { bakeShadow, shadow } from '@/engine/shadow';
 import { bindProgram, drawAt } from '@/engine/uniforms';
-import { targets } from '@/engine/viewport';
+import { detail, fresh, sharpLayers, targets, setDetail } from '@/engine/viewport';
 import { water } from '@/engine/water';
 import { buildCat, drawCat } from '@/scenes/actors/cat';
 import { buildCrit, drawCrit } from '@/scenes/actors/critters';
@@ -115,9 +115,16 @@ const drawFloating = () => {
   if (foodMesh.cnt) drawMesh(foodMesh);
 };
 
-/** The plot's camera moves for seconds at a time, and every frame of that draws the whole garden. */
-let hurry = false;
-const garden = { slices: (pass: 0 | 2) => gardenSlices(pass, hurry), done: endScene };
+/** Share of the leaves for every set of buffers: with the small ones the whole garden is drawn in every frame. */
+const LEAVES = [1, 0.35, 0.25];
+/** Frames since the plot's camera last moved. */
+let rested = 0;
+/** Frames to wait before the picture turns sharp again: a hand that drags slowly does not move in every frame. */
+const REST = 8;
+/** From this height the garden in view is large enough to need the smallest buffers. */
+const FAR = 6.2;
+let share = 1;
+const garden = { slices: (pass: 0 | 2) => gardenSlices(pass, share), done: endScene };
 
 /** `full` draws everything anew, for a still picture. Otherwise the still garden is brought up to date bit by bit. */
 export function render(full = true) {
@@ -129,19 +136,36 @@ export function render(full = true) {
     return;
   }
   // Lightning lights the whole garden at once, so it cannot wait its turn.
-  hurry = place.kind === 'mine' && cam.moved && !full;
+  // In new buffers the camera counts as moved, but nobody is moving it.
+  const moving = place.kind === 'mine' && cam.moved && !full && !fresh;
   const whole = full || changed || cam.moved || world.flash > 0.02;
   cam.moved = false;
+  if (moving) {
+    rested = 0;
+    setDetail(cam.p[1] > FAR ? 2 : 1);
+  } else if (whole) setDetail(0);
 
   buildFish();
   buildActors();
   gl.disable(gl.CULL_FACE);
-  advanceLayers([targets.garden, targets.mirror], garden, whole);
+  share = LEAVES[moving ? detail : 0];
+  if (detail && !moving) sharpen();
+  else advanceLayers([targets.garden, targets.mirror], garden, whole);
   drawShade();
   drawAbove(targets.refl, targets.mirror);
   drawFish();
   drawAbove(targets.top, targets.garden);
   drawWater();
+}
+
+/** After the camera stopped: grows the sharp garden slice by slice behind the small one, then changes over. */
+function sharpen() {
+  if (++rested <= REST) return;
+  const layers = sharpLayers();
+  if (!advanceLayers(layers, garden, false)) return;
+  // The versions before these show another view.
+  for (const layer of layers) layer.age = layer.span;
+  setDetail(0);
 }
 
 function buildActors() {
@@ -219,8 +243,13 @@ function drawFish() {
 
 /** Joins the buffers into the final picture. */
 function drawWater() {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  const { page } = targets,
+    { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+  if (page) begin(page);
+  else {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+  }
   gl.disable(gl.DEPTH_TEST);
   bindProgram(mainProgram);
   bindAll(mainProgram, {
@@ -233,4 +262,8 @@ function drawWater() {
   });
   gl.bindVertexArray(quad.vao);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (!page) return;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, page.f);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  gl.blitFramebuffer(0, 0, page.w, page.h, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
 }

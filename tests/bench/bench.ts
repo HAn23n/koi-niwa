@@ -111,9 +111,10 @@ const nameOf = (f: WebGLFramebuffer | null): string => {
   if (!f) return 'final picture';
   for (const [k, t] of Object.entries(targets))
     if (
-      'work' in t
+      t &&
+      ('work' in t
         ? t.work === f || t.versions.some((v: { fbo: WebGLFramebuffer }) => v.fbo === f)
-        : t.f === f || t.r === f
+        : t.f === f || t.r === f)
     )
       return k;
   return water.fbo.includes(f) ? 'waves' : f === shadow.fbo ? 'shadow map' : 'other';
@@ -160,13 +161,18 @@ if (mine) {
   say(`shaping the ponds${ms(stats(took).p50)} ms`);
 }
 
-/** Ways to move the camera without a pause: the whole garden is drawn again every frame. */
+/** Ways to move the camera: the whole garden is drawn again every frame. */
+let beat = 0;
 const MOVES: Record<string, () => void> = mine
   ? {
       moving: () => moveOrbit(Math.sin(performance.now() / 1000) * 3, -3),
       'turning, far out': () => {
         orbit.height = orbit.goalHeight = 8;
         turnPlot(0.015, true);
+      },
+      // The picture turns sharp in every pause.
+      'stop and go': () => {
+        if (beat++ % 50 < 25) turnPlot(0.015, true);
       },
     }
   : { moving: () => (cam.moved = true) };

@@ -109,8 +109,11 @@ let step = 0,
   time = 0,
   gust = 0;
 
-/** Brings the layers up to date: completely when `whole` is set, otherwise by the next slice. */
-export function advanceLayers(layers: Layer[], painter: Painter, whole: boolean) {
+/**
+ * Brings the layers up to date: completely when `whole` is set, otherwise by the next slice. True when a round is
+ * complete, so that the newest version of every layer shows the same moment.
+ */
+export function advanceLayers(layers: Layer[], painter: Painter, whole: boolean): boolean {
   if (whole || graphics.sway === 'full') {
     for (const layer of layers) {
       open(layer, true);
@@ -121,7 +124,7 @@ export function advanceLayers(layers: Layer[], painter: Painter, whole: boolean)
       layer.age = layer.span;
     }
     restartLayers();
-    return;
+    return true;
   }
   const spans = FRAMES[graphics.sway],
     cycle = spans[0] + spans[1];
@@ -144,6 +147,7 @@ export function advanceLayers(layers: Layer[], painter: Painter, whole: boolean)
     at -= frames.length;
   }
   step = (step + 1) % cycle;
+  return step === 0;
 }
 
 /** Forgets a half-drawn round, for example because the layers were replaced. */

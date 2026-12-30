@@ -37,6 +37,7 @@ async function openStill(page: Page, scene: Partial<Settings> = {}, ponds: numbe
             'app/pond',
             'app/state',
             'ui/overlay',
+            'domain/camera',
             'domain/settings',
             'domain/update',
             'domain/world',
@@ -179,4 +180,59 @@ test('no shadow of the old bridge falls on the fish', async ({ page }) => {
   });
   expect(beside).toBeGreaterThan(0.3);
   expect(there / beside).toBeGreaterThan(0.85);
+});
+
+test('the garden is drawn smaller while the camera moves, and sharp again soon after', async ({ page }) => {
+  await openStill(page);
+  const seen = await page.evaluate(() => {
+    const { m } = window as never as {
+      m: {
+        turnPlot(by: number, atOnce: boolean): void;
+        zoomPlot(factor: number): void;
+        resize(): void;
+        cam: { moved: boolean };
+        update(dt: number): void;
+        render(full: boolean): void;
+        targets: { garden: { w: number } };
+      };
+    };
+    const canvas = document.querySelector('canvas')!,
+      share = () => m.targets.garden.w / canvas.width,
+      size = `${canvas.width}x${canvas.height}`,
+      small = Object.assign(document.createElement('canvas'), { width: 192, height: 108 }).getContext('2d', {
+        willReadFrequently: true,
+      })!;
+    const picture = () => {
+      small.drawImage(canvas, 0, 0, 192, 108);
+      return small.getImageData(0, 0, 192, 108).data;
+    };
+    // The first picture is sharp: nobody has moved the camera, although it counts as moved in new buffers.
+    m.resize();
+    m.cam.moved = true;
+    m.render(false);
+    const before = share();
+    m.turnPlot(0.5, true);
+    m.update(1 / 60);
+    m.render(false);
+    const moving = share();
+    // A pointer that pauses for a moment does not make the picture jump between the two.
+    for (let i = 0; i < 4; i++) m.render(false);
+    const pausing = share();
+    for (let i = 0; i < 20; i++) m.render(false);
+    const after = share(),
+      settled = picture();
+    // Nothing of the view before the turn shines through.
+    m.render(true);
+    const anew = picture(),
+      differs = settled.reduce((sum, v, i) => sum + Math.abs(v - anew[i]), 0) / settled.length;
+    m.zoomPlot(9);
+    for (let i = 0; i < 120; i++) m.update(1 / 60);
+    m.render(false);
+    return { before, moving, pausing, after, differs, far: share(), same: size === `${canvas.width}x${canvas.height}` };
+  });
+  expect(seen).toMatchObject({ before: 1, after: 1, same: true });
+  expect(seen.moving).toBeLessThan(0.75);
+  expect(seen.pausing).toBe(seen.moving);
+  expect(seen.far).toBeLessThan(seen.moving);
+  expect(seen.differs).toBeLessThan(1);
 });

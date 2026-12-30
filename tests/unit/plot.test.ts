@@ -124,11 +124,11 @@ it('covers the plot and the land around it as far as the camera sees, with its w
   }
   for (const [x, y, z] of points) expect(y > 0).toBe(shoreDist(x, z) <= 0);
 });
-it('draws fewer leaves while the camera moves', () => {
-  const triangles = (hurry: boolean) =>
-    gardenSlices(0, hurry).reduce((n, s) => n + s.weight, 0) - plotScene().ground.cnt / 3;
-  expect(triangles(false)).toBeGreaterThan(100_000);
-  expect(triangles(true) / triangles(false)).toBeCloseTo(0.5, 2);
+it('draws a share of the leaves', () => {
+  const triangles = (some: number) =>
+    gardenSlices(0, some).reduce((n, s) => n + s.weight, 0) - plotScene().ground.cnt / 3;
+  expect(triangles(1)).toBeGreaterThan(100_000);
+  expect(triangles(0.5) / triangles(1)).toBeCloseTo(0.5, 2);
 });
 it('feeds one pond although food lies uneaten in another', () => {
   const inPond = (id: number) => pond.pellets.filter((p) => basinAt(p.x, p.z) === id).length;
