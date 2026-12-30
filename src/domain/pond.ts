@@ -128,9 +128,14 @@ type Circle = readonly [x: number, z: number, r: number];
 let obstacles: readonly Circle[] = [];
 /** Where a fish can go in each basin, worked out when first asked for: too much to do for every fish and frame. */
 const rooms = new Map<number, { spots: number[][]; crowded: boolean }>();
+type Stage = { x: number; z: number; r: number };
+/** What `openWater` and the floating lanterns of the plot have worked out for the ponds and rocks as they are. */
+let open: Stage | null = null,
+  moored: number[][] | null = null;
 export const setObstacles = (list: readonly Circle[]) => {
   obstacles = list;
   rooms.clear();
+  open = moored = null;
 };
 /** Metres to the nearest rock or post, negative inside it. */
 export const besideRocks = (x: number, z: number) => {
@@ -150,7 +155,6 @@ export function leaveRocks(o: { x: number; z: number }) {
   }
 }
 
-type Stage = { x: number; z: number; r: number };
 let middle: Stage | null = null;
 /** The point of the largest basin furthest from its shore, and how far that is. Only for the plot. */
 export const stage = () => {
@@ -164,6 +168,37 @@ export const stage = () => {
   }
   return middle;
 };
+
+/** Less water around than this, and nothing is put there. */
+export const NO_ROOM = 0.12;
+
+/**
+ * Like `stage`, but counting rocks: where boats, wishes and the breathing ring go on the plot, and the room around it.
+ * The largest pond, unless rocks have filled it.
+ */
+export function openWater() {
+  if (!open) {
+    const best = (list: Basin[]) => {
+      let found = { x: 0, z: 0, r: -Infinity };
+      for (const { spots } of list)
+        for (const [x, z] of spots) {
+          const r = clearance(x, z);
+          if (r > found.r) found = { x, z, r };
+        }
+      return found;
+    };
+    open = best([shore.basins.reduce((a, b) => (b.area > a.area ? b : a))]);
+    if (open.r < NO_ROOM) open = best(shore.basins);
+  }
+  return open;
+}
+
+/** Whether a move would take something floating on the plot closer than `room` to the bank or a rock. */
+export function runsAground(from: { x: number; z: number }, x: number, z: number, room: number) {
+  if (shore === CLASSIC) return false;
+  const free = clearance(x, z);
+  return free < room && free < clearance(from.x, from.z);
+}
 
 /** Swaps the pond for others, without anything standing in them; `null` brings the classic one back. */
 export const setShore = (s: Shore | null) => {
@@ -338,7 +373,26 @@ const DECK_SPOTS = [
   [0.36, 0.1],
 ].map((q) => deckPoint(q[0], q[1]));
 
-export const floatLamps = () => (settings.floatLamps ? FLOAT_SPOTS.slice(0, settings.floatN) : []);
+/** On the plot: a spiral out from the open water. Spread wide first, then closer where a pond is small. */
+function moorings() {
+  if (!moored) {
+    const { x, z } = openWater();
+    moored = [];
+    for (const apart of [0.5, 0.24])
+      for (let k = 0; k < 800 && moored.length < 8; k++) {
+        const d = 0.16 * Math.sqrt(k),
+          px = x + Math.cos(k * 2.39996) * d,
+          pz = z + Math.sin(k * 2.39996) * d;
+        // A lantern drifts in a small round about its place, so it needs room for that too.
+        if (clearance(px, pz) > 0.2 && moored.every(([qx, qz]) => Math.hypot(px - qx, pz - qz) >= apart))
+          moored.push([px, pz]);
+      }
+  }
+  return moored;
+}
+
+export const floatLamps = () =>
+  settings.floatLamps ? (shore === CLASSIC ? FLOAT_SPOTS : moorings()).slice(0, settings.floatN) : [];
 export const deckLamps = () => (settings.lamps ? DECK_SPOTS.slice(0, settings.lampN) : []);
 
 /** Where the pair of kingfishers sits, on the branch in the far right corner. */

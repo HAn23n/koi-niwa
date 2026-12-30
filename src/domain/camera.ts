@@ -129,6 +129,17 @@ function snapTo(mode: View) {
   if (place.kind === 'mine') followOrbit();
 }
 
+/** The point `ahead` metres further from the player than (x, z), and `aside` metres to their right. */
+export function fromPlayer(x: number, z: number, aside: number, ahead: number) {
+  const s = Math.sin(cam.yaw),
+    k = Math.cos(cam.yaw);
+  return [x + k * aside - s * ahead, z - s * aside - k * ahead];
+}
+
+/** How far left or right a sound at (x, z) is heard. The classic camera always looks along -z. */
+export const heardAt = (x: number, z: number) =>
+  place.kind === 'mine' ? Math.cos(cam.yaw) * (x - cam.p[0]) - Math.sin(cam.yaw) * (z - cam.p[2]) : x;
+
 /** Changes view. Going under water, or coming up, is hidden behind a short fade. */
 export function setView(mode: View, now = false) {
   if (cam.target === mode && !now) return;

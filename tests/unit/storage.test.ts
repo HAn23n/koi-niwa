@@ -150,6 +150,13 @@ describe('two gardens', () => {
     newPage('classic');
     expect(pets[0]).toMatchObject({ name: 'Taro', meals: 42 });
   });
+  it('keeps the floating lanterns switch in both gardens', () => {
+    newPage('mine');
+    settings.floatLamps = false;
+    saveNow();
+    expect(record().settings).toMatchObject({ floatLamps: false, lamps: true });
+  });
+
   it('saves the plot and leaves every classic switch, fish and count alone', () => {
     Object.assign(settings, { cat: false, lamps: true, fishN: 9, view: 'low', fireflies: 12 });
     pets[0].meals = 40;

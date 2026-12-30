@@ -1,9 +1,11 @@
 /** Paper lanterns that carry a short wish across the pond. They are never saved or sent anywhere. */
 import { found } from '@/domain/book';
-import { floatLamps, swimDist } from '@/domain/pond';
+import { heardAt } from '@/domain/camera';
+import { place } from '@/domain/place';
+import { NO_ROOM, floatLamps, openWater, runsAground, swimDist } from '@/domain/pond';
 import { ripple, world } from '@/domain/world';
 import { emit } from '@/domain/events';
-import { clamp, rand } from '@/shared/math';
+import { TAU, clamp, rand } from '@/shared/math';
 
 export interface Wish {
   t: string;
@@ -29,30 +31,41 @@ export const WISH_COLORS = [
 export const wishes: Wish[] = [];
 
 export function sendWish(t: string, ci: number) {
+  const water = place.kind === 'mine' ? openWater() : null;
+  if (water && water.r < NO_ROOM) return;
   found('wish');
   if (wishes.length >= 6) wishes.shift();
   const used = wishes.map((w) => w.slot),
     slot = [0, 1, 2, 3, 4, 5].find((i) => !used.includes(i))!;
   emit('wishInk', t, slot, ci);
+  /* The classic garden has a strip of water for them; the plot scatters them about its open water. */
+  const somewhere = () => {
+    if (!water) return [rand(-0.95, 0.12), -2.12];
+    const a = rand(0, TAU),
+      d = 0.6 * water.r * Math.sqrt(rand(0, 1));
+    return [water.x + Math.cos(a) * d, water.z + Math.sin(a) * d];
+  };
   let x = -0.4,
+    z = -2.12,
     bs = -1;
   for (let i = 0; i < 14; i++) {
-    const q = rand(-0.95, 0.12),
+    const [qx, qz] = somewhere(),
       d = Math.min(
         9,
-        ...wishes.map((w) => Math.hypot(w.x - q, w.z + 2.12)),
-        ...floatLamps().map((f) => Math.hypot(f[0] - q, f[1] + 2.12)),
+        ...wishes.map((w) => Math.hypot(w.x - qx, w.z - qz)),
+        ...floatLamps().map((f) => Math.hypot(f[0] - qx, f[1] - qz)),
       );
     if (d > bs) {
       bs = d;
-      x = q;
+      x = qx;
+      z = qz;
     }
   }
   wishes.push({
     t,
     slot,
     x,
-    z: -2.12,
+    z,
     yaw: rand(-0.35, 0.35),
     spin: rand(-0.02, 0.02),
     life: rand(210, 260),
@@ -60,8 +73,8 @@ export function sendWish(t: string, ci: number) {
     vx: rand(-0.012, 0.012),
     show: 7,
   });
-  ripple(x, -2.12, 0.09, -0.03);
-  emit('chime', x);
+  ripple(x, z, 0.09, -0.03);
+  emit('chime', heardAt(x, z));
   emit('wishesChanged');
 }
 
@@ -90,8 +103,13 @@ export function stepWish(dt: number) {
           vz += (b / (q || 1)) * 0.014;
         }
       }
-    w.x += w.vx * dt;
-    w.z += vz * dt;
+    const x = w.x + w.vx * dt,
+      z = w.z + vz * dt;
+    if (runsAground(w, x, z, 0.08)) w.vx = 0;
+    else {
+      w.x = x;
+      w.z = z;
+    }
     w.yaw += w.spin * dt;
   }
   for (let i = wishes.length; i--;) if (wishes[i].life <= 0) wishes.splice(i, 1);

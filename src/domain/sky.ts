@@ -2,6 +2,7 @@
 import { type Theme, type TimeOfDay, settings } from '@/domain/settings';
 import { world } from '@/domain/world';
 import { emit } from '@/domain/events';
+import { place } from '@/domain/place';
 import { clamp, normalize, rand } from '@/shared/math';
 
 /* Light by time of day: direction, sun, ambient, sky on the water, mist, lamp strength, how much of a night it is */
@@ -94,7 +95,9 @@ function stepEnv(dt: number) {
   for (const n of ['sun', 'amb', 'sky', 'mist'] as const)
     for (let i = 0; i < 3; i++) light[n][i] += (g[n][i] * (sq ? sq[n][i] : 1) - light[n][i]) * k;
   light.night += (g.night - light.night) * k;
-  light.lampK += ((settings.lamps || settings.floatLamps ? Math.max(g.lamp, world.wet * 0.25) : 0) - light.lampK) * k;
+  // The plot's lanterns are things the player placed: they light whatever is switched off.
+  const lit = place.kind === 'mine' || settings.lamps || settings.floatLamps;
+  light.lampK += ((lit ? Math.max(g.lamp, world.wet * 0.25) : 0) - light.lampK) * k;
 }
 
 export function stepSky(dt: number) {

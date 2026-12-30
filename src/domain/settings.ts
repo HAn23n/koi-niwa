@@ -229,7 +229,6 @@ export const CLASSIC_KEYS: readonly (keyof Settings)[] = [
   'glowShroom',
   'lotus',
   'lamps',
-  'floatLamps',
   'wagasa',
   'frog',
   'flies',

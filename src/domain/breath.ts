@@ -2,20 +2,28 @@
 import { found } from '@/domain/book';
 import { cam } from '@/domain/camera';
 import { emit } from '@/domain/events';
+import { moveOrbit } from '@/domain/garden/orbit';
+import { place } from '@/domain/place';
+import { openWater } from '@/domain/pond';
 
 export type BreathPhase = 'ready' | 'in' | 'hold' | 'out';
 export const breath = { on: false, t: 0, a: 0, r: 0.2, phase: 'ready' as BreathPhase, minutes: 3 };
 
-export const breathU = () => [
-  cam.mode === 'low' ? -0.42 : -0.3,
-  cam.mode === 'low' ? -3.05 : -2.72,
-  breath.r,
-  breath.a,
-];
+/** Where the ring is on the water and how wide: x, z, radius, strength. */
+export function breathU() {
+  if (place.kind === 'mine') {
+    // Smaller in a pond that cannot hold its widest.
+    const { x, z, r } = openWater();
+    return [x, z, breath.r * Math.min(1, Math.max(r, 0.25) / 0.73), breath.a];
+  }
+  return [cam.mode === 'low' ? -0.42 : -0.3, cam.mode === 'low' ? -3.05 : -2.72, breath.r, breath.a];
+}
 
 export function breathStart() {
   Object.assign(breath, { on: true, t: -2.5, phase: 'ready', minutes: 3 });
   emit('breath');
+  // The player may be looking elsewhere in their garden.
+  if (place.kind === 'mine') moveOrbit(openWater().x, openWater().z);
 }
 
 export function breathStop(done = false) {

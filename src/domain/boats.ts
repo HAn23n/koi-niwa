@@ -1,6 +1,8 @@
 /** Paper boats: set afloat from the near bank, carried by the wind, gone after a couple of minutes. */
 import { found } from '@/domain/book';
-import { clearance } from '@/domain/pond';
+import { cam, fromPlayer } from '@/domain/camera';
+import { place } from '@/domain/place';
+import { NO_ROOM, clearance, openWater, runsAground } from '@/domain/pond';
 import { settings } from '@/domain/settings';
 import { ripple, world } from '@/domain/world';
 import { clamp, rand } from '@/shared/math';
@@ -24,9 +26,20 @@ export const boats: Boat[] = [];
 let made = 0;
 
 export function releaseBoat() {
-  const [x, z] = toWorld(760 + rand(-80, 80), 940);
+  const mine = place.kind === 'mine',
+    water = mine ? openWater() : null;
+  if (water && water.r < NO_ROOM) return;
+  const aside = rand(-80, 80);
+  // On the plot: from the player's side of the open water, and away from them, wherever they look from.
+  const [x, z] = water
+    ? fromPlayer(water.x, water.z, (aside / 80) * 0.2 * water.r, -0.6 * water.r)
+    : toWorld(760 + aside, 940);
   if (boats.length >= MAX_BOATS) boats.shift();
-  boats.push({ x, z, vx: rand(-0.04, 0.04), vz: -rand(0.07, 0.11), yaw: rand(-2.2, -0.9), age: 0, color: made++ % 4 });
+  let vx = rand(-0.04, 0.04),
+    vz = -rand(0.07, 0.11);
+  if (mine) [vx, vz] = fromPlayer(0, 0, vx, -vz);
+  const yaw = rand(-2.2, -0.9) - (mine ? cam.yaw : 0);
+  boats.push({ x, z, vx, vz, yaw, age: 0, color: made++ % 4 });
   ripple(x, z, 0.06, -0.03);
   found('boat');
 }
@@ -76,8 +89,13 @@ export function stepBoats(dt: number) {
       b.vx += ((b.x - o.x) / d) * dt * 0.12;
       b.vz += ((b.z - o.z) / d) * dt * 0.12;
     }
-    b.x += b.vx * dt;
-    b.z += b.vz * dt;
+    const x = b.x + b.vx * dt,
+      z = b.z + b.vz * dt;
+    if (runsAground(b, x, z, 0.04)) b.vx = b.vz = 0;
+    else {
+      b.x = x;
+      b.z = z;
+    }
     b.yaw += Math.sin(world.time * 0.3 + b.color) * dt * 0.12;
     if (Math.hypot(b.vx, b.vz) > 0.04 && Math.random() < dt * 4) ripple(b.x, b.z, 0.025, 0.004);
   }

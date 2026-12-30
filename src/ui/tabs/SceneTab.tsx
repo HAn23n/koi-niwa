@@ -1,5 +1,6 @@
 import { changeSettings, startBreathing } from '@/app/actions';
 import { CITIES, type CityId } from '@/domain/cities';
+import { place } from '@/domain/place';
 import type { Settings } from '@/domain/settings';
 import { Chip, Group, Label, Note, Range, Switch, Tiles } from '../components/controls';
 import { useLocale, useMessages } from '../i18n';
@@ -32,15 +33,18 @@ export function SceneTab() {
           ))}
         </div>
       </Group>
-      <Tiles
-        setting="view"
-        title={t.view}
-        options={[
-          { value: 'pond', label: t.views.pond, icon: 'day' },
-          { value: 'low', label: t.views.low, icon: 'cam' },
-          { value: 'under', label: t.views.under, icon: 'fish' },
-        ]}
-      />
+      {/* The plot has its own camera. */}
+      {place.kind !== 'mine' && (
+        <Tiles
+          setting="view"
+          title={t.view}
+          options={[
+            { value: 'pond', label: t.views.pond, icon: 'day' },
+            { value: 'low', label: t.views.low, icon: 'cam' },
+            { value: 'under', label: t.views.under, icon: 'fish' },
+          ]}
+        />
+      )}
       <Group>
         <button type="button" className="go soft" onClick={startBreathing}>
           {t.relax}

@@ -114,3 +114,15 @@ test('turning with the right button never opens the menu, wherever it ends', asy
   await page.mouse.click(dock.x + 20, dock.y + 20, { button: 'right' });
   await expect.poll(menus).toEqual([true, false]);
 });
+
+test('the plot has no switches for what is placed there, and no animals yet', async ({ page }) => {
+  const toro = page.getByRole('switch', { name: 'โคมหิน', exact: true });
+  await openPond(page, '/?place=mine', 3000);
+  await expect(dock(page, 'ชีวิต')).toHaveCount(0);
+  await dock(page, 'สวน').click();
+  await expect(page.getByRole('switch', { name: 'โคมลอยน้ำ' })).toBeVisible();
+  await expect(toro).toHaveCount(0);
+  await openPond(page, '/?place=classic', 3000);
+  await dock(page, 'สวน').click();
+  await expect(toro).toBeVisible();
+});

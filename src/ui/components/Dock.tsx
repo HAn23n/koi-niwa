@@ -1,5 +1,6 @@
 import { openTab } from '@/app/actions';
 import type { TabId } from '@/app/state';
+import { place } from '@/domain/place';
 import { useMessages } from '../i18n';
 import { useApp } from '../useApp';
 import { Icon, type IconName } from './Icon';
@@ -19,7 +20,8 @@ export function Dock() {
     tab = useApp((s) => s.tab);
   return (
     <nav className="dock" aria-label={t.dock}>
-      {ITEMS.map(({ id, icon }) => (
+      {/* No animals live on the plot yet. */}
+      {ITEMS.filter(({ id }) => place.kind !== 'mine' || id !== 'life').map(({ id, icon }) => (
         <button
           key={id}
           type="button"
