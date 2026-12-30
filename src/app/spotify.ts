@@ -109,7 +109,7 @@ export function runSpotify(signal: AbortSignal) {
 }
 
 export function connectSpotify() {
-  // Spotify leads back to the bare address, where the record says which garden to open.
+  // Spotify leads back to the bare address, where the record says which garden to open. Another tab may have changed it.
   saveNow();
   void spotify.signIn();
 }

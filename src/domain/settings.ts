@@ -11,7 +11,7 @@ export type Language = 'th' | 'en';
 
 export interface Settings {
   lang: Language;
-  /** The garden that opens next time. `place.kind` says which one is open. */
+  /** The garden that opens next time, one that has run on this device. `place.kind` says which one is open. */
   place: 'classic' | 'mine';
   time: TimeOfDay | 'auto';
   weather: Weather;

@@ -130,26 +130,32 @@ export function escape() {
 export const downloadSave = () => deliver(exportSave(), `koi-niwa-${new Date().toISOString().slice(0, 10)}.json`);
 
 export async function uploadSave(file: Blob) {
-  await importSave(file);
-  reopen();
+  reopen(await importSave(file));
 }
 
 /**
- * Loads the page anew, for the garden that the record names now: without the ?place= of a link, and without a step
- * back in the history to this page, which no longer saves.
+ * Loads the page anew with one of the gardens, and without a step back in the history to this page, which no longer
+ * saves. The new page takes ?place= out of its address.
  */
-const reopen = () => location.replace(location.pathname);
+const reopen = (kind: Place['kind']) => location.replace(`${location.pathname}?place=${kind}`);
 
 /** Changes to the other garden. False when that could not be saved: then this one stays open. */
 export function openPlace(kind: Place['kind']) {
   if (kind === place.kind) return true;
-  settings.place = kind;
+  const before = settings.place;
+  // The plot is remembered once it has started: see rememberPlace.
+  settings.place = 'classic';
   if (!leavePage()) {
-    settings.place = place.kind;
+    settings.place = before;
     return false;
   }
-  reopen();
+  reopen(kind);
   return true;
+}
+
+/** The way out of a plot that cannot run. It has nothing left to stay for, so it is left even if nothing can be saved. */
+export function backToClassic() {
+  if (!openPlace('classic')) reopen('classic');
 }
 
 /** Turns the player's own garden by an angle in radians, and brings it nearer or takes it further away. */

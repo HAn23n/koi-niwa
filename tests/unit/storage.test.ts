@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetSettings } from '@/app/actions';
+import { backToClassic, openPlace, resetSettings, uploadSave } from '@/app/actions';
 import { applySettings } from '@/app/applySettings';
 import { book } from '@/domain/book';
 import type { Layout } from '@/domain/garden/layout';
@@ -16,6 +16,7 @@ import {
   loadSave,
   loadTier,
   migrate,
+  rememberPlace,
   SAVE_KEY,
   SAVE_VERSION,
   type SaveFile,
@@ -42,8 +43,16 @@ const planted = (x = 0): Layout => ({
   items: [...garden.layout.items, { id: 'bush', x, z: 0, turn: 0 }],
 });
 
+const replace = vi.fn();
+const refuse = () => {
+  localStorage.setItem = () => {
+    throw new Error('full');
+  };
+};
 beforeEach(() => {
   memory.clear();
+  replace.mockClear();
+  vi.stubGlobal('location', { pathname: '/', replace });
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('localStorage', {
@@ -121,9 +130,13 @@ describe('moving to another device', () => {
     ['no fish', '{"app":"koi-niwa","version":1}'],
     ['too large', ' '.repeat(300_000)],
   ])('refuses a file with %s and changes nothing', async (_, text) => {
-    pets[0].meals = 9;
+    saveNow();
+    const before = memory.get(SAVE_KEY);
     await expect(importSave(new Blob([text]))).rejects.toBeInstanceOf(InvalidSaveError);
-    expect(pets[0].meals).toBe(9);
+    expect(memory.get(SAVE_KEY)).toBe(before);
+    pets[0].meals = 9;
+    expect(saveNow()).toBe(true);
+    expect(record().pets[0].meals).toBe(9);
   });
 });
 
@@ -145,6 +158,7 @@ describe('two gardens', () => {
     const before = record();
     newPage('mine');
     applySettings();
+    rememberPlace();
     expect(settings).toMatchObject({ lamps: false, fireflies: 0, view: 'pond' });
     Object.assign(settings, { theme: 'winter', gardenFishN: 3 });
     pets[0].meals = 7;
@@ -238,7 +252,7 @@ describe('two gardens', () => {
     setLayout(planted());
     pets[2].name = 'Momo';
     settings.gardenFishN = 11;
-    saveNow();
+    rememberPlace();
     const { layout } = garden;
     newPage();
     expect(place.kind).toBe('mine');
@@ -273,6 +287,7 @@ describe('two gardens', () => {
     saveNow();
     newPage('mine');
     applySettings();
+    rememberPlace();
     setLayout(planted());
     pets[0].meals = 7;
     settings.theme = 'winter';
@@ -292,16 +307,132 @@ describe('two gardens', () => {
     expect(place.kind).toBe('mine');
     // A link goes before the record.
     newPage('classic');
-    expect([place.kind, settings.place]).toEqual(['classic', 'classic']);
+    expect(place.kind).toBe('classic');
     store({ ...record(), settings: { place: 'moon' } });
     newPage();
     expect([place.kind, settings.place]).toEqual(['classic', 'classic']);
+  });
+  it('remembers the plot only once it has started', () => {
+    expect(openPlace('mine')).toBe(true);
+    expect(replace).toHaveBeenCalledWith('/?place=mine');
+    newPage('mine');
+    // A save before that, or none at all because the browser gave up.
+    saveNow();
+    expect(record().settings.place).toBe('classic');
+    newPage();
+    expect(place.kind).toBe('classic');
+    newPage('mine');
+    rememberPlace();
+    newPage();
+    expect(place.kind).toBe('mine');
+  });
+  it('goes back to the classic garden, and stays there', () => {
+    newPage('mine');
+    rememberPlace();
+    pets[0].meals = 7;
+    backToClassic();
+    expect(replace).toHaveBeenCalledWith('/?place=classic');
+    expect(record().gardenPets![0].meals).toBe(7);
+    newPage();
+    expect(place.kind).toBe('classic');
+  });
+  it('goes back to the classic garden from a plot that cannot run, even when nothing can be saved', () => {
+    newPage('mine');
+    rememberPlace();
+    refuse();
+    expect(openPlace('classic')).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+    expect(settings.place).toBe('mine');
+    backToClassic();
+    expect(replace).toHaveBeenCalledWith('/?place=classic');
   });
   it('opens the plot of a link when storage is blocked', () => {
     vi.stubGlobal('localStorage', {});
     newPage('mine');
     expect(place.kind).toBe('mine');
     expect(saveNow()).toBe(false);
+  });
+});
+
+describe('the second copy of the garden', () => {
+  /** What a page of version 2 leaves behind: it knows nothing of a second garden. */
+  const oldTabSaves = () => {
+    const save = record(),
+      known = { ...save.settings, place: undefined, gardenFishN: undefined };
+    store({ ...save, settings: known, version: 2, garden: undefined, gardenPets: undefined });
+  };
+  function build() {
+    newPage('mine');
+    setLayout(planted());
+    pets[0].meals = 7;
+    saveNow();
+    return { garden: garden.layout, gardenPets: pets.map((p) => ({ ...p })) };
+  }
+  it('brings back a garden that a page of version 2 has dropped', () => {
+    const mine = build();
+    newPage('classic');
+    oldTabSaves();
+    newPage('classic');
+    saveNow();
+    expect(record()).toMatchObject(mine);
+    oldTabSaves();
+    newPage('mine');
+    expect(garden.layout).toEqual(mine.garden);
+    expect(pets).toEqual(mine.gardenPets);
+  });
+  it('is not read while the record has a garden', () => {
+    build();
+    const theirs = planted(6);
+    store({ ...record(), garden: theirs });
+    newPage('mine');
+    expect(garden.layout).toEqual(theirs);
+  });
+  it.each(['{broken', 'null', '5', '{"garden":{"water":7},"gardenPets":"x"}'])('does no harm when it is %s', (text) => {
+    const mine = build();
+    newPage('classic');
+    memory.set('koi-niwa-garden', text);
+    oldTabSaves();
+    // What this page has read is still good.
+    saveNow();
+    expect(record()).toMatchObject(mine);
+    memory.set('koi-niwa-garden', text);
+    oldTabSaves();
+    newPage('mine');
+    expect(garden.layout.items).toEqual([]);
+    expect(pets).toEqual(firstPets());
+  });
+  it('may fail without failing the save, and comes after the record', () => {
+    newPage('mine');
+    const { setItem } = localStorage,
+      asked: string[] = [];
+    localStorage.setItem = (key, text) => {
+      asked.push(key);
+      if (key !== SAVE_KEY) throw new Error('full');
+      setItem(key, text);
+    };
+    setLayout(planted());
+    expect(saveNow()).toBe(true);
+    expect(record().garden).toEqual(garden.layout);
+    expect(asked).toEqual([SAVE_KEY, 'koi-niwa-garden']);
+  });
+  it('is not made before there is a garden', () => {
+    saveNow();
+    expect([...memory.keys()]).toEqual([SAVE_KEY]);
+  });
+  it('is kept when a file without a garden is imported, and replaced by the garden of a file', async () => {
+    const mine = build();
+    newPage('classic');
+    oldTabSaves();
+    newPage('classic');
+    await importSave(fileOf({ app: 'koi-niwa', version: 2, pets: [] }));
+    expect(record()).toMatchObject(mine);
+    newPage('classic');
+    const theirs = { ...mine.garden, items: [] };
+    await importSave(fileOf({ app: 'koi-niwa', version: 3, pets: [], garden: theirs }));
+    oldTabSaves();
+    newPage('mine');
+    expect(garden.layout).toEqual(theirs);
+    expect(pets).toEqual(mine.gardenPets);
   });
 });
 
@@ -312,7 +443,7 @@ describe('importing', () => {
     setLayout(planted());
     pets[0].meals = 21;
     settings.gardenFishN = 8;
-    saveNow();
+    rememberPlace();
     const save = record();
     memory.clear();
     newPage();
@@ -326,10 +457,11 @@ describe('importing', () => {
     expect(pets).toEqual(save.gardenPets);
     expect(settings.gardenFishN).toBe(8);
   });
-  it('opens the garden the file was saved in', async () => {
-    await importSave(fileOf(fromElsewhere()));
+  it('opens the garden the file was saved in, but only remembers the plot once it has started', async () => {
+    await uploadSave(fileOf(fromElsewhere()));
+    expect(replace).toHaveBeenCalledWith('/?place=mine');
     newPage();
-    expect(place.kind).toBe('mine');
+    expect(place.kind).toBe('classic');
   });
   it.each([1, 2, 3])('imports a version %i file without a garden and keeps the one stored', async (version) => {
     newPage('mine');
@@ -391,7 +523,11 @@ describe('importing', () => {
     saveSoon();
     await importSave(fileOf(save));
     const imported = memory.get(SAVE_KEY);
-    expect(record()).toEqual({ ...save, savedAt: expect.any(String) as string });
+    expect(record()).toEqual({
+      ...save,
+      savedAt: expect.any(String) as string,
+      settings: { ...save.settings, place: 'classic' },
+    });
     pets[0].meals = 99;
     saveSoon();
     flushSave();
@@ -403,9 +539,7 @@ describe('importing', () => {
     saveNow();
     const before = memory.get(SAVE_KEY),
       { setItem } = localStorage;
-    localStorage.setItem = () => {
-      throw new Error('full');
-    };
+    refuse();
     await expect(importSave(fileOf(save))).rejects.toThrow('full');
     expect(leavePage()).toBe(false);
     expect(memory.get(SAVE_KEY)).toBe(before);

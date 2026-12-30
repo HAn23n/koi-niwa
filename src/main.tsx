@@ -11,6 +11,12 @@ const query = new URLSearchParams(location.search),
   garden = query.get('place');
 // A link such as /?place=mine opens that garden, whatever was open last.
 loadSave(garden === 'mine' || garden === 'classic' ? garden : undefined);
+if (garden) {
+  // Only once: should that garden fail to start, loading again opens the one that is known to run.
+  const address = new URL(location.href);
+  address.searchParams.delete('place');
+  history.replaceState(null, '', address);
+}
 // A link such as /?lang=en opens in that language.
 const wanted = query.get('lang');
 if (wanted === 'th' || wanted === 'en') settings.lang = wanted;
