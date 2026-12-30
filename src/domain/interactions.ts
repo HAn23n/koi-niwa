@@ -5,8 +5,10 @@ import { frog, frogJump } from '@/domain/animals/frog';
 import { RABBIT_SPOT, rabbit, rabbitTap } from '@/domain/animals/rabbit';
 import { turtle, turtleTap } from '@/domain/animals/turtle';
 import { boats, pushBoat } from '@/domain/boats';
-import { cam, camHit, screenToFrame, updateRect, viewport, worldToScreen } from '@/domain/camera';
+import { cam, camHit, followOrbit, screenToFrame, updateRect, viewport, worldToScreen } from '@/domain/camera';
 import { pond } from '@/domain/fish';
+import { moveOrbit, orbit } from '@/domain/garden/orbit';
+import { place } from '@/domain/place';
 import { DECK_Y, onDeck, shoreDist } from '@/domain/pond';
 import { settings } from '@/domain/settings';
 import { wishes } from '@/domain/wishes';
@@ -62,7 +64,7 @@ export function tap(cx: number, cy: number) {
   }
   if (!W_) return;
   const [x, z] = W_;
-  if (shoreDist(x, z) < 0.05 || Math.hypot(x - cam.p[0], z - cam.p[2]) > 7) return;
+  if (shoreDist(x, z) < 0.05 || Math.hypot(x - cam.p[0], z - cam.p[2]) > place.reach / 2) return;
   ripple(x, z, 0.055, -0.05);
   emit('plop', x, 0.16);
   if (cat.a > 0.9 && cat.ds === 0) {
@@ -101,4 +103,18 @@ export function pan(startX: number, startY: number, dx: number, dy: number) {
   if (fx > 0.02) viewport.panX = clamp(startX - ((dx / w) * rect[2]) / fx, 0, 1);
   if (fy > 0.02) viewport.panY = clamp(startY - ((dy / h) * rect[3]) / fy, 0, 1);
   updateRect();
+}
+
+/** The ground of the plot under a point of the screen. */
+export const plotPoint = (sx: number, sy: number) => {
+  const [px, py] = screenToFrame(sx, sy);
+  return camHit(px, py);
+};
+
+/** Drags the plot: brings the ground that was grabbed back under the pointer. */
+export function dragPlot(grabbed: number[], sx: number, sy: number) {
+  const now = plotPoint(sx, sy);
+  if (!now) return;
+  moveOrbit(orbit.x + grabbed[0] - now[0], orbit.z + grabbed[1] - now[1]);
+  followOrbit();
 }

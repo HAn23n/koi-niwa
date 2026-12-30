@@ -1,5 +1,8 @@
-/** The live camera: three views, easing between them, and picking points on the water. */
+/** The live camera: three views, easing between them, and picking points on the water. In the player's own garden it
+ * follows the orbit instead. */
 import { found } from '@/domain/book';
+import { orbitPose, stepOrbit } from '@/domain/garden/orbit';
+import { place } from '@/domain/place';
 import type { View } from '@/domain/settings';
 import { world } from '@/domain/world';
 import { emit } from '@/domain/events';
@@ -17,6 +20,8 @@ const VIEWS: Record<View, { p: number[]; a: number }> = {
 export const cam = {
   p: [...VIEWS.pond.p],
   a: VIEWS.pond.a,
+  /** Turn about the upright, in radians; 0 looks along -z. Always 0 in the classic garden. */
+  yaw: 0,
   mode: 'pond' as View,
   target: 'pond' as View,
   moved: true,
@@ -27,14 +32,17 @@ const camRay = (px: number, py: number) => {
   const a = (px - IMG_W / 2) / FOCAL,
     b = -(py - IMG_H / 2) / FOCAL,
     q = Math.sin(cam.a),
-    c = Math.cos(cam.a);
-  return [a, b * c - q, -b * q - c];
+    c = Math.cos(cam.a),
+    s = Math.sin(cam.yaw),
+    k = Math.cos(cam.yaw),
+    z = -b * q - c;
+  return [k * a + s * z, b * c - q, -s * a + k * z];
 };
 
 export function camHit(px: number, py: number, h = 0): number[] | null {
   const d = camRay(px, py);
   let t = (h - cam.p[1]) / d[1];
-  if (!(t > 0 && t < 14)) {
+  if (!(t > 0 && t < place.reach)) {
     if (cam.p[1] < 0 && d[1] < 0) t = (-0.5 - cam.p[1]) / d[1];
     else return null;
   }
@@ -42,9 +50,13 @@ export function camHit(px: number, py: number, h = 0): number[] | null {
 }
 
 export function camPix(x: number, y: number, z: number) {
-  const X = x - cam.p[0],
+  const dx = x - cam.p[0],
+    dz = z - cam.p[2],
+    s = Math.sin(cam.yaw),
+    k = Math.cos(cam.yaw),
+    X = k * dx - s * dz,
     Y = y - cam.p[1],
-    Z = z - cam.p[2],
+    Z = s * dx + k * dz,
     q = Math.sin(cam.a),
     c = Math.cos(cam.a),
     yc = Y * c - Z * q,
@@ -63,10 +75,22 @@ export function updateRect() {
   const m = 0.004;
   w *= 1 - 2 * m;
   h *= 1 - 2 * m;
-  viewport.rect = [m + (1 - 2 * m - w) * viewport.panX, m + (1 - 2 * m - h) * viewport.panY, w, h];
+  // The orbit pans by moving the camera, so its middle stays the middle of the screen.
+  const [panX, panY] = place.kind === 'mine' ? [0.5, 0.5] : [viewport.panX, viewport.panY];
+  viewport.rect = [m + (1 - 2 * m - w) * panX, m + (1 - 2 * m - h) * panY, w, h];
+}
+
+/** Puts the camera where the orbit is. */
+export function followOrbit() {
+  Object.assign(cam, orbitPose());
+  cam.moved = true;
 }
 
 export function stepCam(dt: number) {
+  if (place.kind === 'mine') {
+    if (stepOrbit(dt)) followOrbit();
+    return;
+  }
   if (cam.fade > 0) {
     cam.fade -= dt;
     if (cam.fade <= 0) {
@@ -100,7 +124,9 @@ function snapTo(mode: View) {
   cam.mode = mode;
   cam.p = [...VIEWS[mode].p];
   cam.a = VIEWS[mode].a;
+  cam.yaw = 0;
   cam.moved = true;
+  if (place.kind === 'mine') followOrbit();
 }
 
 /** Changes view. Going under water, or coming up, is hidden behind a short fade. */

@@ -13,7 +13,7 @@ export const FOCAL = 1700;
 
 export const CAM_H = 3.0;
 
-const CAM_PITCH = 0.715;
+export const CAM_PITCH = 0.715;
 
 export const SIN_P = Math.sin(CAM_PITCH);
 
