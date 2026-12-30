@@ -170,15 +170,15 @@ describe('two gardens', () => {
       garden: theirs,
       gardenPets: firstPets().map((p) => ({ ...p, meals: 5 })),
       settings: { ...settings, gardenFishN: 17 },
-      book: { owl: '2026-12-01' },
+      book: { owl: '2026-12-01', moon: '2026-12-02' },
     });
-    book.frog = '2026-12-28';
+    Object.assign(book, { frog: '2026-12-28', moon: '2026-12-30' });
     pets[0].meals = 3;
     saveNow();
     expect(record()).toMatchObject({ garden: theirs, settings: { gardenFishN: 17 } });
     expect(record().gardenPets![0].meals).toBe(5);
     expect(record().pets[0].meals).toBe(3);
-    expect(record().book).toEqual({ frog: '2026-12-28', owl: '2026-12-01' });
+    expect(record().book).toEqual({ frog: '2026-12-28', owl: '2026-12-01', moon: '2026-12-02' });
   });
   it('keeps the newer garden of another tab until this one changes its own', () => {
     newPage('mine');

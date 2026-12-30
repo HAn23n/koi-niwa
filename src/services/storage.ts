@@ -102,8 +102,8 @@ function snapshot(): SaveFile {
     ...kept,
     savedAt: new Date().toISOString(),
     settings: { ...settings, ...Object.fromEntries(others.map((key) => [key, kept.settings[key]])) },
-    // Both gardens fill the same book, perhaps in two tabs.
-    book: { ...kept.book, ...book },
+    // Both gardens fill the same book, perhaps in two tabs. The first day counts.
+    book: { ...book, ...kept.book },
     ...(mine
       ? {
           // A tab left open since yesterday must not undo what another one has built.
