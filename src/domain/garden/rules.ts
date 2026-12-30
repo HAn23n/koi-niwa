@@ -1,5 +1,5 @@
 /** What may be placed, taken away, dug and filled, and why not. */
-import { BUDGET, CATALOG, MOST_ITEMS } from '@/domain/garden/catalog';
+import { BUDGET, CATALOG, type ItemId, MOST_ITEMS } from '@/domain/garden/catalog';
 import { COLS, ROWS } from '@/domain/garden/cells';
 import {
   type Item,
@@ -27,7 +27,7 @@ export type Problem =
   | 'noPond';
 
 /** No two things that fit the rules are equal, so a copy stands for the original. */
-const same = (a: Item, b?: Item) => !!b && a.id === b.id && a.x === b.x && a.z === b.z && a.turn === b.turn;
+export const same = (a: Item, b?: Item) => !!b && a.id === b.id && a.x === b.x && a.z === b.z && a.turn === b.turn;
 
 const overlaps = (a: Item, cells: number[]) => footprint(a).some((c) => cells.includes(c));
 
@@ -67,23 +67,26 @@ function surfaceProblem(wet: Uint8Array, item: Item, cells: number[]): Problem |
   }
 }
 
+/** Whether the garden has had enough, wherever one more of these would stand. */
+export function noRoom(layout: Layout, id: ItemId): Problem | null {
+  const { max, weight } = CATALOG[id];
+  if (max && layout.items.filter((i) => max.of.includes(i.id)).length >= max.count) return 'tooMany';
+  return layout.items.length >= MOST_ITEMS || used(layout) + weight > BUDGET ? 'full' : null;
+}
+
 /** Why an item cannot be placed, or null when it can. `moving` is the one it replaces. */
 export function whyNot(layout: Layout, item: Item, moving?: Item): Problem | null {
   if (moving && carries(layout, moving)) return 'carries';
   const cells = footprint(item);
   if (cells.includes(-1)) return 'outside';
   const others = layout.items.filter((i) => !same(i, moving)),
-    kind = CATALOG[item.id],
-    deck = kind.onBridge ? bridgeUnder(others, cells) : undefined;
+    deck = CATALOG[item.id].onBridge ? bridgeUnder(others, cells) : undefined;
   if (others.some((i) => i !== deck && overlaps(i, cells))) return 'taken';
   if (!deck) {
     const problem = surfaceProblem(decodeCells(layout.water)!, item, cells);
     if (problem) return problem;
   }
-  const { max } = kind;
-  if (max && others.filter((i) => max.of.includes(i.id)).length >= max.count) return 'tooMany';
-  if (!moving && (others.length >= MOST_ITEMS || used(layout) + kind.weight > BUDGET)) return 'full';
-  return null;
+  return moving ? null : noRoom(layout, item.id);
 }
 
 /** The layout with an item added, or moved. The new one always goes last. */
@@ -103,15 +106,20 @@ export function heldCells(layout: Layout) {
   return held;
 }
 
+/** 1 = the cell can be neither dug nor filled: it is held, or one of the outermost, which stay land. */
+export function fixedCells(layout: Layout) {
+  return heldCells(layout).map((held, c) => {
+    const i = c % COLS,
+      j = (c / COLS) | 0;
+    return held || +(!i || !j || i === COLS - 1 || j === ROWS - 1);
+  });
+}
+
 /** Digs (1) or fills (0) the cells that are free to change. */
 export function withWater(layout: Layout, cells: Iterable<number>, value: 0 | 1): Layout | 'noPond' {
   const wet = decodeCells(layout.water)!,
-    held = heldCells(layout);
-  for (const c of cells) {
-    const i = c % COLS,
-      j = (c / COLS) | 0;
-    if (!held[c] && i > 0 && j > 0 && i < COLS - 1 && j < ROWS - 1) wet[c] = value;
-  }
+    fixed = fixedCells(layout);
+  for (const c of cells) if (!fixed[c]) wet[c] = value;
   return hasPond(wet) ? { water: encodeCells(wet), items: layout.items } : 'noPond';
 }
 

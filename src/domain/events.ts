@@ -27,6 +27,8 @@ export interface Events {
   wishesChanged: [];
   /** The player's garden was laid out differently; `water` tells whether its ponds changed too. */
   gardenChanged: [water: boolean];
+  /** Something the interface shows about the editor changed; not sent for every cell the pointer passes. */
+  editChanged: [];
   found: [id: BookId];
   breath: [];
   calmDone: [];
