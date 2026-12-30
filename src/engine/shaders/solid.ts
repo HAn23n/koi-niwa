@@ -170,7 +170,8 @@ void main() {
     alb = mix(alb, vec3(.42, .46, .36), li*.55*uMoss);
     float mk = uMoss*(abs(vU.w-.55)<.06?.42:1.), mo = smoothstep(.62-.34*mk, .74-.26*mk, fbm(vP.xz*6.+vP.y*5.+vU.w*7.)*.72+.30*clamp(N.y, -.3, 1.)+.10*smoothstep(.12, .0, vP.y))*step(.01, uMoss);
     alb = mix(alb, mossC(vP), mo*.94);
-    N = normalize(N+(vec3(n2, fbm(vP.zy*30.), fbm(vP.xy*33.))-.5)*.75);
+    /* Big rocks of the plot stand close to the camera, where a rough grain shows as a grid in low sun */
+    N = normalize(N+(vec3(n2, fbm(vP.zy*30.), fbm(vP.xy*33.))-.5)*(.75-.5*uFree));
     N = normalize(mix(N, normalize(vN), mo*.5));
     ao = .45+.55*clamp(N.y+.4, 0., 1.);
     gl = .06*(1.-mo);

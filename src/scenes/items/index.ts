@@ -3,6 +3,7 @@ import type { ItemId } from '@/domain/garden/catalog';
 import type { LeafBatch, Mesh } from '@/engine/mesh';
 import { decorations } from '@/scenes/items/decorations';
 import { plants } from '@/scenes/items/plants';
+import { stones } from '@/scenes/items/stones';
 
 export interface ItemModel {
   solid: Mesh | null;
@@ -13,7 +14,7 @@ export interface ItemModel {
 /** How to build the models of some kinds. The front looks to +z, the ground is at 0. */
 export type Models = Partial<Record<ItemId, () => ItemModel>>;
 
-const BUILDERS: Models = { ...plants, ...decorations },
+const BUILDERS: Models = { ...plants, ...stones, ...decorations },
   NOTHING: ItemModel = { solid: null, leaves: null, petals: null },
   models: Partial<Record<ItemId, ItemModel>> = {};
 

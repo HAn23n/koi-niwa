@@ -1,11 +1,31 @@
-/** What the player can place, a group at a time in a row on dry land, seen from two sides. */
+/** What the player can place, a group at a time on dry land, seen from two sides. */
 import type { ItemId } from '../../src/domain/garden/catalog';
 import type { Item } from '../../src/domain/garden/layout';
 import { expect, test } from '../support/pond';
 import { openStill } from '../support/still';
 
-const GROUPS: Record<string, ItemId[]> = {
-  bushes: ['bush', 'stoneLantern', 'bush', 'bush'],
+/** Names alone stand in a row, each turned once more than the last; the others where they say. */
+const GROUPS: Record<string, (ItemId | Item)[]> = {
+  bushes: [
+    { id: 'bushBig', x: 23, z: 40, turn: 0 },
+    { id: 'hedge', x: 28, z: 41, turn: 0 },
+    { id: 'azalea', x: 33, z: 40, turn: 0 },
+    { id: 'fern', x: 37, z: 40, turn: 0 },
+    { id: 'bush', x: 24, z: 45, turn: 0 },
+    { id: 'grass', x: 27, z: 45, turn: 0 },
+    { id: 'flowersPink', x: 30, z: 45, turn: 0 },
+    { id: 'reeds', x: 33, z: 45, turn: 0 },
+    { id: 'flowersWhite', x: 36, z: 45, turn: 0 },
+  ],
+  stones: [
+    { id: 'fence', x: 25, z: 41, turn: 0 },
+    { id: 'fence', x: 29, z: 41, turn: 2 },
+    { id: 'rockBig', x: 34, z: 41, turn: 0 },
+    { id: 'rockBig', x: 24, z: 44, turn: 1 },
+    { id: 'rockSmall', x: 28, z: 45, turn: 0 },
+    { id: 'steppingStone', x: 31, z: 45, turn: 0 },
+    { id: 'steppingStone', x: 34, z: 45, turn: 1 },
+  ],
 };
 /** The left end of the row, in cells, and the point the camera looks at, in metres. */
 const ROW = { x: 25, z: 42 },
@@ -14,7 +34,9 @@ const ROW = { x: 25, z: 42 },
 for (const [group, ids] of Object.entries(GROUPS))
   for (const degrees of [0, 135])
     test(`plot-items-${group}-${degrees}`, async ({ page }) => {
-      const items = ids.map((id, i): Item => ({ id, x: ROW.x + i * 4, z: ROW.z, turn: (i % 4) as Item['turn'] }));
+      const items = ids.map((id, i): Item =>
+        typeof id === 'string' ? { id, x: ROW.x + i * 4, z: ROW.z, turn: (i % 4) as Item['turn'] } : id,
+      );
       await openStill(page, {}, [], items);
       const picture = await page.evaluate(
         ([yaw, x, z]) => {

@@ -14,7 +14,22 @@ import { itemModel, itemWeight } from '@/scenes/items';
 import { normalize } from '@/shared/math';
 
 /** Every kind that has been modelled. */
-const built: ItemId[] = ['bush', 'stoneLantern'];
+const built: ItemId[] = [
+  'bush',
+  'bushBig',
+  'hedge',
+  'azalea',
+  'fern',
+  'grass',
+  'flowersPink',
+  'flowersWhite',
+  'reeds',
+  'rockBig',
+  'rockSmall',
+  'steppingStone',
+  'fence',
+  'stoneLantern',
+];
 const bushes = built.filter((id) => CATALOG[id].category === 'bushes');
 
 afterEach(closePlot);
@@ -67,6 +82,40 @@ it.each(bushes)('%s stays full on every side when thinned', (id) => {
     expect(count / few).toBeGreaterThanOrEqual(0.15);
     expect(count / few).toBeLessThanOrEqual(0.35);
   }
+});
+
+it.each(['hedge', 'fence'] as const)('hedges and fences meet without a gap: %s', (id) => {
+  const xs = points(id).map(([x]) => x),
+    end = (CATALOG[id].size[0] * CELL) / 2;
+  expect(Math.abs(Math.min(...xs) + end)).toBeLessThanOrEqual(0.01);
+  expect(Math.abs(Math.max(...xs) - end)).toBeLessThanOrEqual(0.01);
+});
+
+it.each(['rockBig', 'rockSmall'] as const)('%s keeps fish out of all of it, down to the bed', (id) => {
+  // Waves reach a little up the rock.
+  const under = points(id).filter(([, y]) => y < 0.05),
+    [[bx, bz, r]] = CATALOG[id].blocks!,
+    widest = Math.max(...under.map(([x, , z]) => Math.hypot(x - bx, z - bz)));
+  expect(Math.min(...under.map(([, y]) => y))).toBeLessThanOrEqual(-0.6);
+  expect(widest).toBeLessThanOrEqual(r);
+  expect(widest).toBeGreaterThan(r - 0.02);
+});
+
+it('thins full bushes for a moving camera, but not a few blades or flowers', () => {
+  Object.assign(viewport, { w: 960, h: 540 });
+  followOrbit();
+  updateRect();
+  const weight = (id: ItemId, some: number) => {
+    openPlot({ ...garden.layout, items: [{ id, x: 26, z: 8, turn: 0 }] });
+    return gardenSlices(0, some)
+      .slice(1)
+      .reduce((n, s) => n + s.weight, 0);
+  };
+  for (const id of ['grass', 'reeds', 'flowersPink'] as const) {
+    expect(weight(id, 1)).toBe(itemWeight(id));
+    expect(weight(id, 0.25)).toBe(itemWeight(id));
+  }
+  expect(weight('bush', 0.25)).toBeLessThan(weight('bush', 1) / 2);
 });
 
 it('draws nothing of the classic garden moved', () => {

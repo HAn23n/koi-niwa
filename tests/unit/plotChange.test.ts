@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { boats } from '@/domain/boats';
 import { on } from '@/domain/events';
 import { type Fish, fish, pond, setFish, settleFish, stepFish, syncFry } from '@/domain/fish';
-import type { ItemId } from '@/domain/garden/catalog';
+import { CATALOG, type ItemId } from '@/domain/garden/catalog';
 import { emptyCells, paint } from '@/domain/garden/cells';
 import { type Item, type Layout, type Turn, encodeCells, itemCentre } from '@/domain/garden/layout';
 import { closePlot, garden, openPlot, setLayout } from '@/domain/garden/plot';
@@ -189,21 +189,23 @@ it('leaves a fish that touches the bank for a moment in its pond, whatever chang
   expect(where(f)).toEqual(before);
   expect(f.home).toBe(basinAt(5.2, -6.2));
 });
+/** How far a big rock keeps fish away. */
+const ROCK = CATALOG.rockBig.blocks![0][2];
 it.each([
   ['', 0],
   [', also for food at its edge', 300],
 ])('steers fish around a rock%s', (_, every) => {
   // The middle of the big pond.
   const [x, z] = put('rockBig', 31, 23);
-  expect(clearance(x, z)).toBeCloseTo(-0.3);
-  expect(swimDist(x + 0.5, z)).toBeCloseTo(0.2);
+  expect(clearance(x, z)).toBeCloseTo(-ROCK);
+  expect(swimDist(x + 0.5, z)).toBeCloseTo(0.5 - ROCK);
   let nearest = Infinity,
     passed = 0;
   for (let i = 0; i < 5 * 60 * 30; i++) {
     if (every && i % every === 0)
       pond.pellets = [0, 1, 2, 3, 4, 5].map((k) => ({
-        x: x + Math.cos(i + k) * 0.36,
-        z: z + Math.sin(i + k) * 0.36,
+        x: x + Math.cos(i + k) * (ROCK + 0.06),
+        z: z + Math.sin(i + k) * (ROCK + 0.06),
         h: 0,
         v: 0,
         t: 22,
@@ -216,17 +218,17 @@ it.each([
     }
     drops.length = 0;
   }
-  expect(nearest).toBeGreaterThan(0.3);
+  expect(nearest).toBeGreaterThan(ROCK);
   expect(passed).toBeGreaterThan(0);
 });
 it('moves a fish out from under a new rock, and leaves the rest', () => {
   const f = fish.find((q) => q.home === basinAt(0, -3))!,
     [x, z] = [0.125, -2.875];
   Object.assign(f, { x, z, goal: [x, z] });
-  const others = fish.filter((q) => Math.hypot(q.x - x, q.z - z) > 0.3),
+  const others = fish.filter((q) => Math.hypot(q.x - x, q.z - z) > ROCK),
     before = others.map(where);
   put('rockBig', 31, 23);
-  expect(Math.hypot(f.x - x, f.z - z)).toBeGreaterThan(0.3);
+  expect(Math.hypot(f.x - x, f.z - z)).toBeGreaterThan(ROCK);
   expect(f.sx.every((sx, j) => swimDist(sx, f.sz[j]) > 0)).toBe(true);
   expect(basinAt(f.goal[0], f.goal[1])).toBe(f.home);
   expect(others.map(where)).toEqual(before);

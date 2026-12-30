@@ -92,6 +92,10 @@ function placedItems() {
   return standing;
 }
 
+/** Leaves of an item with no more triangles than this are always all drawn. Thinned, the blades, fronds and petals that
+ * are left would grow into giants. */
+const FEW = 1300;
+
 /** The still garden as pieces that can be drawn in different frames. What is out of view is left out.
  * `some` is the share of the leaves to make do with, each a little bigger. */
 export function gardenSlices(pass: 0 | 2, some = 1): Slice[] {
@@ -105,12 +109,13 @@ export function gardenSlices(pass: 0 | 2, some = 1): Slice[] {
     },
   ];
   const seen = placedItems().filter(({ min, max }) => inView(min, max, pass === 2)),
-    share = leafShare(pass, some),
-    grow = fillGaps(share);
+    thinned = leafShare(pass, some);
   for (const part of PARTS)
     for (const { item, y } of seen) {
       const model = partOf(item.id, part);
       if (!model) continue;
+      const share = 'bins' in model && (model.n * model.cnt) / 3 > FEW ? thinned : 1,
+        grow = fillGaps(share);
       slices.push({
         weight: ((model.cnt / 3) * ('bins' in model ? model.n * share : 1)) | 0,
         draw: () => drawPlaced(pass, item, y, part, share, grow),
