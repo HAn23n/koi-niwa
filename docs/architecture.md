@@ -39,7 +39,7 @@ Other seasons are built the first time they are chosen.
 
 **Koi live on the graphics card.** One koi is modelled once (`scenes/actors/fish.ts`). Each frame sends only the spines, and the vertex shader bends a copy for every fish. The turtle, the bird and the cat are rigid casts and limbs stamped into one mesh (`scenes/actors/sculpt.ts`).
 
-**Quality.** `domain/quality.ts` turns the setting into a `Graphics` profile. If frames keep coming late the loop steps "automatic" down a profile, then lowers the resolution, and remembers the profile for the next visit. "Custom" gives the player every value of the profile.
+**Quality.** `domain/quality.ts` turns the setting into a `Graphics` profile. If frames keep coming late the loop steps "automatic" down a profile, then lowers the resolution, and remembers the profile for the next visit. Frames in which the plot's camera moves do not count. "Custom" gives the player every value of the profile.
 
 **Measuring.** `npm run dev`, then open `/tests/bench/` (or `/tests/bench/?place=mine`): it reports how evenly frames arrive, processor time, and graphics time per pass for several settings.
 
