@@ -1,15 +1,17 @@
 /**
  * Mouse and touch on the pond: tap, drag to look around, and rest the pointer to call fish that know you. In the
- * player's own garden two fingers, the wheel and the right button also zoom and turn.
+ * player's own garden two fingers, the wheel and the right button also zoom and turn, and `editInput` comes first while
+ * the player builds.
  */
 import { breath } from '@/domain/breath';
 import { viewport } from '@/domain/camera';
+import { edit } from '@/domain/garden/editor';
 import { turnPlot, zoomPlot } from '@/domain/garden/orbit';
 import { dragPlot, hover, hoverEnd, pan, plotPoint, tap } from '@/domain/interactions';
 import { place } from '@/domain/place';
 import { TAU } from '@/shared/math';
+import { DRAG_START, handleEdit } from './editInput';
 
-const DRAG_START = 9;
 /** Radians per pixel of a drag with the right button, and zoom per step of the wheel. */
 const TURN = 0.006,
   WHEEL = 0.0012;
@@ -71,8 +73,9 @@ interface Point {
 
 function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
   const held = new Map<number, Point>();
-  /** What the pointers are doing. It stays a tap until one of them moves or a second one comes. */
-  let mode: 'tap' | 'drag' | 'turn' | 'pair' = 'tap',
+  /** What the pointers are doing. It stays a tap until one of them moves or a second one comes. In `edit` it is not for
+   * the camera. */
+  let mode: 'tap' | 'drag' | 'turn' | 'pair' | 'edit' = 'tap',
     from: Point = { x: 0, y: 0 },
     /** The ground under the pointer that drags. */
     grabbed: number[] | null = null,
@@ -81,7 +84,11 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
 
   const point = (e: PointerEvent): Point => ({ x: e.clientX, y: e.clientY });
 
+  /** Two fingers move, zoom and turn the garden at once. */
   const pinch = (other: Point, was: Point, now: Point) => {
+    const middle = (p: Point) => [(p.x + other.x) / 2, (p.y + other.y) / 2] as const,
+      ground = plotPoint(...middle(was));
+    if (ground) dragPlot(ground, ...middle(now));
     const apart = (p: Point) => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y)),
       angle = (p: Point) => Math.atan2(p.y - other.y, p.x - other.x),
       turned = angle(now) - angle(was);
@@ -99,19 +106,30 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
     grabbed = plotPoint(rest.x, rest.y);
   };
 
+  /** The browser took the pointer away: nothing it began may stay half done. */
+  const lose = (e: PointerEvent) => {
+    if (!held.has(e.pointerId)) return;
+    handleEdit('cancel', e);
+    release(e);
+  };
+
   window.addEventListener('pointerdown', () => (turned = false), { signal, capture: true });
   canvas.addEventListener(
     'pointerdown',
     (e) => {
       turned = e.button === 2;
-      const middle = e.button === 1;
-      if (middle || held.size > 1) return;
+      if (held.size > 1) return;
       const p = point(e);
       held.set(e.pointerId, p);
       canvas.setPointerCapture(e.pointerId);
-      mode = held.size > 1 ? 'pair' : e.button === 2 ? 'turn' : 'tap';
       from = p;
       grabbed = plotPoint(p.x, p.y);
+      if (held.size > 1) {
+        mode = 'pair';
+        handleEdit('cancel', e);
+      } else if (e.button === 2) mode = 'turn';
+      else if (e.button === 1) mode = 'drag';
+      else mode = handleEdit('down', e) ? 'edit' : 'tap';
     },
     { signal },
   );
@@ -119,11 +137,14 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (e.pointerType === 'mouse') hover(e.clientX, e.clientY);
+      const building = handleEdit('move', e);
+      if (edit.on) hoverEnd();
+      else if (e.pointerType === 'mouse') hover(e.clientX, e.clientY);
       const was = held.get(e.pointerId);
       if (!was) return;
       const now = point(e);
       held.set(e.pointerId, now);
+      if (building || mode === 'edit') return;
       if (mode === 'pair') {
         for (const [id, other] of held) if (id !== e.pointerId) pinch(other, was, now);
       } else if (mode === 'turn') turnPlot((was.x - now.x) * TURN, true);
@@ -138,12 +159,20 @@ function listenToPlot(canvas: HTMLCanvasElement, signal: AbortSignal) {
   canvas.addEventListener(
     'pointerup',
     (e) => {
-      if (held.has(e.pointerId) && mode === 'tap' && !breath.on) tap(e.clientX, e.clientY);
+      if (held.has(e.pointerId) && !handleEdit('up', e) && mode === 'tap' && !breath.on) tap(e.clientX, e.clientY);
       release(e);
     },
     { signal },
   );
-  canvas.addEventListener('pointercancel', release, { signal });
+  canvas.addEventListener('pointercancel', lose, { signal });
+  canvas.addEventListener('lostpointercapture', lose, { signal });
+  window.addEventListener(
+    'blur',
+    () => {
+      for (const pointerId of held.keys()) lose(new PointerEvent('pointercancel', { pointerId }));
+    },
+    { signal },
+  );
   canvas.addEventListener(
     'wheel',
     (e) => {

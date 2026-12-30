@@ -31,6 +31,7 @@ export async function openStill(page: Page, scene: Partial<Settings> = {}, ponds
             'domain/update',
             'domain/world',
             'domain/garden/cells',
+            'domain/garden/editor',
             'domain/garden/layout',
             'domain/garden/orbit',
             'domain/garden/plot',

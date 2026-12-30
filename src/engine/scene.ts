@@ -1,7 +1,10 @@
 /** Draws the garden: the ground everyone shares, what the season or the player adds, and the few parts that move. */
 import { inView } from '@/domain/camera';
-import { type Item, type Layout, itemBox, itemCentre } from '@/domain/garden/layout';
+import { CATALOG } from '@/domain/garden/catalog';
+import { edit } from '@/domain/garden/editor';
+import { type Item, type Layout, itemBox, itemCentre, itemY } from '@/domain/garden/layout';
 import { garden } from '@/domain/garden/plot';
+import { same } from '@/domain/garden/rules';
 import { place } from '@/domain/place';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
@@ -65,15 +68,17 @@ function leafParts(pass: Pass, some = 1): { batch: LeafBatch; share: number; gro
 
 /** Solid things first, then leaves: changing the program costs more than anything else here. */
 const PARTS = ['solid', 'leaves', 'petals'] as const;
-/** A part of a model, or null when it has none now: petals are gone in winter. */
+/** A part of a model, or null when it has none now: petals are gone in winter, a snowman the rest of the year. While the
+ * player builds it is there, or its cells would be taken by nothing. */
 const partOf = (id: Item['id'], part: keyof ItemModel) =>
-  part === 'petals' && settings.theme === 'winter' ? null : itemModel(id)[part];
+  (settings.theme === 'winter' ? part === 'petals' : CATALOG[id].winterOnly && !edit.on) ? null : itemModel(id)[part];
 
 /** How far a model may reach beyond its cells. */
 const OVERHANG = 0.12;
 let standing: { item: Item; y: number; min: number[]; max: number[] }[] = [],
   standingIn: Layout | null = null;
-/** The items of the open garden, with their places kept: working one out reads all the water of the plot. */
+/** The items of the open garden, with their places kept: working one out reads all the water of the plot. One that was
+ * picked up is left out. */
 function placedItems() {
   if (place.kind !== 'mine') return [];
   const { layout } = garden;
@@ -89,7 +94,8 @@ function placedItems() {
       };
     });
   }
-  return standing;
+  const { on, lifted } = edit;
+  return on && lifted ? standing.filter(({ item }) => !same(item, lifted)) : standing;
 }
 
 /** The still garden as pieces that can be drawn in different frames. What is out of view is left out.
@@ -167,15 +173,26 @@ export function drawPlaced(pass: Pass, item: Item, y: number, part: keyof ItemMo
   gl.uniform2f(u.uTurn, 1, 0);
 }
 
-/** The parts of the garden that move every frame: bamboo, lamps and falling leaves. */
+/** A part of what the player holds, where it would stand. It throws no shadow. */
+function drawHeld(pass: 0 | 2, part: keyof ItemModel) {
+  const { on, held } = edit;
+  if (!on || !held) return;
+  const share = leafShare(pass);
+  drawPlaced(pass, held, itemY(garden.layout, held), part, share, fillGaps(share));
+}
+
+/** The parts of the garden that move every frame: bamboo, lamps, falling leaves, and what the player holds. */
 export function drawMovingScenery(pass: 0 | 2) {
   startSolid(pass, shadow.tex);
   if (settings.shishi && shishiMesh.cnt) drawMesh(shishiMesh);
   if (lampMesh.cnt) drawMesh(lampMesh);
   if (settings.waterfall) drawMesh(props().water);
+  drawHeld(pass, 'solid');
   startLeaves(pass, shadow.tex);
   drawLeaves(fallingBatch);
   drawLeaves(petalFallBatch);
+  drawHeld(pass, 'leaves');
+  drawHeld(pass, 'petals');
   endScene();
 }
 

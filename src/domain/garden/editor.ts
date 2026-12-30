@@ -2,7 +2,7 @@
  * Every change of the garden itself goes through `setLayout`. */
 import { emit } from '@/domain/events';
 import { settleFish } from '@/domain/fish';
-import { CATALOG, type ItemId } from '@/domain/garden/catalog';
+import { BRIDGE_Y, CATALOG, type ItemId } from '@/domain/garden/catalog';
 import { CELL, COLS, PLOT, ROWS, emptyCells, paint } from '@/domain/garden/cells';
 import { type Item, type Layout, type Turn, encodeCells, itemBox, itemCentre, itemSize } from '@/domain/garden/layout';
 import { orbit } from '@/domain/garden/orbit';
@@ -205,7 +205,8 @@ export function drop() {
   if (!held) return null;
   edit.problem = problemOf(held);
   if (!edit.problem) {
-    edit.selected = held;
+    // Back where it was it is a copy; the garden still has the item itself.
+    edit.selected = lifted && same(held, lifted) ? lifted : held;
     if (lifted) edit.held = edit.lifted = null;
     if (!lifted || !same(held, lifted)) commit(withItem(garden.layout, held, lifted ?? undefined));
     if (!lifted && noRoom(garden.layout, held.id)) emptyHand();
@@ -214,12 +215,14 @@ export function drop() {
   return edit.problem;
 }
 
-/** Selects the nearest item whose box the ray goes through. */
-export function select({ from, way }: { from: number[]; way: number[] }) {
-  let nearest = Infinity;
-  edit.selected = edit.problem = null;
+/** The nearest item whose box the ray goes through. */
+export function itemAt({ from, way }: { from: number[]; way: number[] }) {
+  let nearest = Infinity,
+    found: Item | null = null;
   for (const item of garden.layout.items) {
     const { min, max } = itemBox(garden.layout, item);
+    // Down to the grid, or pointing at the nearest cells of an item would miss it.
+    if (min[1] < BRIDGE_Y) min[1] = 0;
     let enter = 0,
       leave = nearest;
     for (let k = 0; k < 3; k++) {
@@ -232,8 +235,15 @@ export function select({ from, way }: { from: number[]; way: number[] }) {
     }
     if (enter >= leave) continue;
     nearest = enter;
-    edit.selected = item;
+    found = item;
   }
+  return found;
+}
+
+/** Selects what the ray hits, or nothing. Not while something is held: it would forget why that does not fit. */
+export function select(ray: Parameters<typeof itemAt>[0]) {
+  edit.problem = null;
+  edit.selected = itemAt(ray);
   tell();
   return edit.selected;
 }

@@ -1,5 +1,6 @@
 /** Renders the current scene at an exact size for use as a wallpaper. */
 import { viewport } from '@/domain/camera';
+import { edit } from '@/domain/garden/editor';
 import { graphics, PROFILES } from '@/domain/quality';
 import { gl } from '@/engine/gpu';
 import { render } from '@/engine/renderer';
@@ -23,12 +24,14 @@ export async function capture(id: WallpaperId, panX: number): Promise<Blob> {
   if (gl.isContextLost()) throw new Error('The graphics context is not available');
   if (Math.max(w, h) > gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
     throw new Error('This device cannot draw a picture that large');
-  const before = { panX: viewport.panX, panY: viewport.panY, graphics: { ...graphics } };
+  const before = { panX: viewport.panX, panY: viewport.panY, graphics: { ...graphics }, building: edit.on };
   let blob: Promise<Blob | null>;
   try {
     // Drain old errors, so a failed allocation below is really ours.
     while (gl.getError() !== gl.NO_ERROR && !gl.isContextLost());
     Object.assign(graphics, PROFILES[0]);
+    // The garden as it is, without the grid and what is in the hand.
+    edit.on = false;
     viewport.panX = panX;
     if (w / h <= IMG_W / IMG_H) viewport.panY = 0.5;
     resizeExact(w, h);
@@ -38,6 +41,7 @@ export async function capture(id: WallpaperId, panX: number): Promise<Blob> {
     blob = new Promise((done) => canvas.toBlob(done, 'image/png'));
   } finally {
     Object.assign(graphics, before.graphics);
+    edit.on = before.building;
     viewport.panX = before.panX;
     viewport.panY = before.panY;
     resize();

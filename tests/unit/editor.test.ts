@@ -23,6 +23,7 @@ import {
   drop,
   edit,
   endPaint,
+  itemAt,
   lift,
   marks,
   nudge,
@@ -330,6 +331,31 @@ it('undoes 50 steps and no more, and redoes them', () => {
   expect(garden.layout).toBe(steps[60]);
   expect([canUndo(), canRedo()]).toEqual([true, false]);
 });
+it('keeps the selected item itself when it is nudged there and back', () => {
+  const bush = item('bush', 10, 10);
+  setLayout(plot(bush));
+  pick(bush);
+  nudge(1, 0);
+  nudge(-1, 0);
+  expect(drop()).toBeNull();
+  expect(edit.selected).toBe(items()[0]);
+  expect(canUndo()).toBe(false);
+});
+
+it('finds the item under the pointer without touching the selection', () => {
+  const [a, b] = [item('bush', 2, 2), item('bush', 6, 2)];
+  setLayout(plot(a, b));
+  pick(a);
+  const [x, z] = itemCentre(b);
+  expect(itemAt({ from: [x, 5, z], way: [0, -1, 0] })).toBe(b);
+  expect(itemAt({ from: [x + 1, 5, z], way: [0, -1, 0] })).toBeNull();
+  expect(edit.selected).toBe(a);
+  // In front of it, on its own cells: the grid lies a little below the lawn.
+  const front = [x, 0, z + 0.2],
+    from = [x, 5, z + 6];
+  expect(itemAt({ from, way: front.map((v, k) => v - from[k]) })).toBe(b);
+});
+
 it('forgets what could be redone after a new edit', () => {
   plant('bush', 2, 2);
   cancel();

@@ -3,6 +3,7 @@ import type { Program, Target } from '@/engine/gpu';
 import { cat } from '@/domain/animals/cat';
 import { turtleSwimming } from '@/domain/animals/turtle';
 import { cam } from '@/domain/camera';
+import { edit } from '@/domain/garden/editor';
 import { place } from '@/domain/place';
 import { graphics } from '@/domain/quality';
 import { lotusOn, settings } from '@/domain/settings';
@@ -10,6 +11,7 @@ import { light, sky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { begin, bindTex, gl, quad, resolve } from '@/engine/gpu';
 import { drawLeaves, drawMesh } from '@/engine/mesh';
+import { drawGrid } from '@/engine/grid';
 import { type Layer, advanceLayers, showLayer } from '@/engine/layers';
 import { drawMovingScenery, endScene, gardenSlices, startSolid } from '@/engine/scene';
 import { actorProgram } from '@/engine/shaders/actors';
@@ -126,9 +128,16 @@ const FAR = 6.2;
 let share = 1;
 const garden = { slices: (pass: 0 | 2) => gardenSlices(pass, share), done: endScene };
 
+/** What the player had picked up in the last frame, and whether they were building. */
+let lifted = edit.lifted,
+  building = edit.on;
+
 /** `full` draws everything anew, for a still picture. Otherwise the still garden is brought up to date bit by bit. */
 export function render(full = true) {
   drawAt();
+  // Picking up and putting back changes nothing in the garden, so no event tells of it.
+  if (lifted !== edit.lifted || building !== edit.on) shadow.dirty = true;
+  ({ lifted, on: building } = edit);
   const changed = shadow.dirty;
   if (changed) bakeShadow();
   if (cam.mode === 'under') {
@@ -262,6 +271,7 @@ function drawWater() {
   });
   gl.bindVertexArray(quad.vao);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  drawGrid();
   if (!page) return;
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, page.f);
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
