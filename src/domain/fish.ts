@@ -263,7 +263,7 @@ function moveHome(f: Fish) {
       sx = [x],
       sz = [z];
     let room = swimDist(x, z);
-    for (let j = 1; j < SPINE; j++) {
+    for (let j = 1; j < SPINE && room > most; j++) {
       sx.push(sx[j - 1] - (Math.cos(a + turn * j) * f.L) / (SPINE - 1));
       sz.push(sz[j - 1] - (Math.sin(a + turn * j) * f.L) / (SPINE - 1));
       room = Math.min(room, swimDist(sx[j], sz[j]));

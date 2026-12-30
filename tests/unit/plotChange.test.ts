@@ -307,3 +307,23 @@ it('leaves the classic pond without obstacles or basins', () => {
   expect(clearance(0.125, -2.875)).toBe(before);
   expect(swimDist(0.125, -2.875)).toBe(fishRoom);
 });
+it('soon finds a place in a large pond that rocks have filled, and forgets it when they are gone', () => {
+  setLayout(ponds([0, -3, 3]));
+  const { water } = garden.layout,
+    pondId = basinAt(0, -3),
+    items: Item[] = [];
+  for (let x = 1; x < 62; x += 3)
+    for (let z = 1; z < 46; z += 3) {
+      const rock: Item = { id: 'rockBig', x, z, turn: 0 };
+      if (Math.hypot(...itemCentre(rock).map((v, i) => v + [0, 3][i])) < 3.1) items.push(rock);
+    }
+  setLayout({ water, items });
+  const start = performance.now();
+  for (let i = 0; i < 1000; i++) randomSpot(pondId);
+  // Takes a few milliseconds. Looking through the whole pond each time takes many seconds.
+  expect(performance.now() - start).toBeLessThan(1000);
+  const [x, z] = randomSpot(pondId);
+  expect(swimDist(x, z)).toBeGreaterThan(0.03);
+  setLayout({ water, items: [] });
+  expect(new Set(Array.from({ length: 20 }, () => String(randomSpot(pondId)))).size).toBeGreaterThan(10);
+});

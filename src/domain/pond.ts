@@ -126,13 +126,17 @@ let shore = CLASSIC;
 type Circle = readonly [x: number, z: number, r: number];
 /** Rocks and posts standing in the ponds of the plot. The classic garden's are written out where they matter. */
 let obstacles: readonly Circle[] = [];
+/** Where a fish can go in each basin, worked out when first asked for: too much to do for every fish and frame. */
+const rooms = new Map<number, { spots: number[][]; crowded: boolean }>();
 export const setObstacles = (list: readonly Circle[]) => {
   obstacles = list;
+  rooms.clear();
 };
 /** Metres to the nearest rock or post, negative inside it. */
 export const besideRocks = (x: number, z: number) => {
   let d = Infinity;
-  for (const [ox, oz, r] of obstacles) d = Math.min(d, Math.hypot(x - ox, z - oz) - r);
+  // Asked many times for every fish and frame, and Math.hypot is many times slower.
+  for (const [ox, oz, r] of obstacles) d = Math.min(d, Math.sqrt((x - ox) ** 2 + (z - oz) ** 2) - r);
   return d;
 };
 /** Brings something that ran into a rock back to its edge. */
@@ -164,7 +168,7 @@ export const stage = () => {
 /** Swaps the pond for others, without anything standing in them; `null` brings the classic one back. */
 export const setShore = (s: Shore | null) => {
   shore = s ?? CLASSIC;
-  obstacles = [];
+  setObstacles([]);
   middle = null;
 };
 export const basins = () => shore.basins;
@@ -203,14 +207,6 @@ export function clearance(x: number, z: number) {
   return d;
 }
 
-const besideNone = ([x, z]: number[]) => besideRocks(x, z) > 0.2;
-
-/** The basins where a fish can turn round beside the rocks, or all of them when none is left. */
-export const roomyBasins = () => {
-  const roomy = shore.basins.filter((b) => b.spots.some(besideNone));
-  return roomy.length ? roomy : shore.basins;
-};
-
 /** The point of a basin with the most water around it, for one that rocks have filled. */
 function widestGap(id: number) {
   const { x0, z0, w, h, nx, nz, swim, basin } = shore;
@@ -229,19 +225,30 @@ function widestGap(id: number) {
   return best;
 }
 
+/** The spots of a basin where a fish can turn round beside the rocks, or its widest gap when it is too crowded. */
+function roomIn({ id, spots }: Basin) {
+  let room = rooms.get(id);
+  if (!room) {
+    const clear = spots.filter(([x, z]) => besideRocks(x, z) > 0.2);
+    room = clear.length ? { spots: clear, crowded: false } : { spots: [widestGap(id)], crowded: true };
+    rooms.set(id, room);
+  }
+  return room;
+}
+
+/** The basins that rocks have not filled, or all of them when none is left. */
+export const roomyBasins = () => {
+  const roomy = shore.basins.filter((b) => !roomIn(b).crowded);
+  return roomy.length ? roomy : shore.basins;
+};
+
 /** Somewhere with room for a fish: in one basin, or anywhere, larger ponds more often. */
 export function randomSpot(basin = 0): number[] {
   if (shore !== CLASSIC) {
     const { basins } = shore;
     let at = Math.random() * basins.reduce((n, b) => n + b.area, 0);
-    const { id, spots } = basins.find((b) => (basin ? b.id === basin : (at -= b.area) < 0)) ?? basins[0],
-      from = (Math.random() * spots.length) | 0;
-    // From there on to the next one that is not in or beside a rock.
-    for (let k = 0; k < spots.length; k++) {
-      const spot = spots[(from + k) % spots.length];
-      if (besideNone(spot)) return spot;
-    }
-    return widestGap(id);
+    const { spots } = roomIn(basins.find((b) => (basin ? b.id === basin : (at -= b.area) < 0)) ?? basins[0]);
+    return spots[(Math.random() * spots.length) | 0];
   }
   for (let k = 0; k < 200; k++) {
     const x = rand(POOL_X0, POOL_X1),
