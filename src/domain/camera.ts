@@ -151,6 +151,12 @@ export const screenToFrame = (sx: number, sy: number) => [
   (viewport.rect[1] + (sy / viewport.h) * viewport.rect[3]) * IMG_H,
 ];
 
+/** The line of sight through a screen point (CSS pixels), for picking things that stand above the water. */
+export const rayAt = (sx: number, sy: number) => {
+  const [px, py] = screenToFrame(sx, sy);
+  return { from: [...cam.p], way: camRay(px, py) };
+};
+
 /** World point to CSS pixels. */
 export function worldToScreen(x: number, y: number, z: number) {
   const q = camPix(x, y, z);
