@@ -1,5 +1,6 @@
 /** Draws the garden: the ground everyone shares, what the season or the player adds, and the few parts that move. */
 import { inView } from '@/domain/camera';
+import { CATALOG } from '@/domain/garden/catalog';
 import { type Item, type Layout, itemBox, itemCentre } from '@/domain/garden/layout';
 import { garden } from '@/domain/garden/plot';
 import { place } from '@/domain/place';
@@ -65,9 +66,9 @@ function leafParts(pass: Pass, some = 1): { batch: LeafBatch; share: number; gro
 
 /** Solid things first, then leaves: changing the program costs more than anything else here. */
 const PARTS = ['solid', 'leaves', 'petals'] as const;
-/** A part of a model, or null when it has none now: petals are gone in winter. */
+/** A part of a model, or null when it has none now: petals are gone in winter, a snowman the rest of the year. */
 const partOf = (id: Item['id'], part: keyof ItemModel) =>
-  part === 'petals' && settings.theme === 'winter' ? null : itemModel(id)[part];
+  (settings.theme === 'winter' ? part === 'petals' : CATALOG[id].winterOnly) ? null : itemModel(id)[part];
 
 /** How far a model may reach beyond its cells. */
 const OVERHANG = 0.12;

@@ -26,7 +26,7 @@ export const props = () =>
   });
 
 /** A material of the solid shader and its variety. Number 2.97 is "painted": the variety says with what. */
-type Finish = readonly [material: number, variety: number];
+export type Finish = readonly [material: number, variety: number];
 const VERMILION: Finish = [2.97, 0],
   BLACK: Finish = [2.97, 1],
   STRAW: Finish = [2.97, 2],
@@ -51,12 +51,21 @@ const direction = (u: number, v: number) => {
   return [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
 };
 
-/** A pen that draws into one mesh. */
-function pen(M: Geometry, I: number[]) {
+/** A pen that draws into one mesh. `fine` scales how finely round things are divided. */
+export function pen(M: Geometry, I: number[], fine = 1) {
   /** A smooth surface given by a function of two numbers 0..1, with normals that point away from `inside`. */
-  const surface = (nu: number, nv: number, at: (u: number, v: number) => Vec, inside: Vec, [mat, variety]: Finish) => {
+  const surface = (
+    alongU: number,
+    alongV: number,
+    at: (u: number, v: number) => Vec,
+    inside: Vec,
+    [mat, variety]: Finish,
+  ) => {
     const s = M.n,
-      e = 0.004;
+      e = 0.004,
+      nu = Math.max(1, Math.round(alongU * fine)),
+      // Three sides are the fewest that still go around something.
+      nv = Math.max(Math.min(3, alongV), Math.round(alongV * fine));
     for (let i = 0; i <= nu; i++)
       for (let k = 0; k <= nv; k++) {
         const u = i / nu,
@@ -157,142 +166,143 @@ function grid(I: number[], s: number, nu: number, nv: number) {
     }
 }
 
+const buildTorii = () => staticMesh(4200, (M, I) => torii(M, I, TORII, TORII_TURN));
+
 /** A gate standing in the shallows, with a rope of rice straw and folded paper streamers. */
 /** Built along x at a height of 58 cm, then brought to its size and turned. */
-const buildTorii = () =>
-  staticMesh(4200, (M, I) => {
-    const { surface, rod, beam } = pen(M, I),
-      [x, , z] = TORII,
-      top = 0.58;
-    for (const s of [-1, 1]) {
-      // The posts lean towards each other.
-      rod([x + s * 0.2, -0.5, z], [x + s * 0.168, top - 0.05, z], 0.0265, 0.0215, VERMILION, 18);
-      rod([x + s * 0.2, -0.5, z], [x + s * 0.194, 0.055, z], 0.033, 0.0315, BLACK, 18);
-      rod([x + s * 0.17, top - 0.062, z], [x + s * 0.169, top - 0.05, z], 0.031, 0.031, BLACK, 18);
-      // Wedges that hold the tie beam.
-      for (const d of [-1, 1]) beam([x + s * 0.177 + d * 0.03, top - 0.128, z], 0.012, 0.013, 0.05, BLACK);
-    }
-    beam([x, top - 0.032, z], 0.5, 0.034, 0.05, VERMILION, 0.034, 0.004);
-    beam([x, top - 0.004, z], 0.55, 0.024, 0.072, BLACK, 0.038, 0.008);
-    beam([x, top - 0.15, z], 0.47, 0.03, 0.028, VERMILION);
-    beam([x, top - 0.092, z + 0.002], 0.062, 0.086, 0.022, GOLD);
-    beam([x, top - 0.092, z + 0.009], 0.05, 0.074, 0.022, BLACK);
-    // The rope sags between the posts, thickest in the middle.
-    const rope = (u: number) => [x + (u - 0.5) * 0.35, top - 0.185 - 0.045 * Math.sin(u * Math.PI), z + 0.03];
-    for (let i = 0; i < 14; i++) {
-      const part = (u: number) => (i + u) / 14;
-      surface(
-        2,
-        10,
-        (u, v) => {
-          const c = rope(part(u)),
-            r = 0.006 + 0.008 * Math.sin(part(u) * Math.PI);
-          return [c[0], c[1] + Math.sin(v * TAU) * r, c[2] + Math.cos(v * TAU) * r];
-        },
-        rope(part(0.5)),
-        ROPE,
-      );
-    }
-    // Paper streamers, folded in zigzags.
-    for (const u of [0.2, 0.4, 0.6, 0.8]) {
-      const c = rope(u);
-      for (let i = 0; i < 4; i++) {
-        const cx = c[0] + (i % 2 ? 0.0075 : -0.0045),
-          y = c[1] - 0.01 - i * 0.017;
-        surface(
-          1,
-          1,
-          (p, q) => [cx + (p - 0.5) * 0.02, y - q * 0.022 + (p - 0.5) * 0.008, c[2] + 0.014 + i * 0.002],
-          [cx, y, z - 1],
-          PAPER,
-        );
-      }
-    }
-    const k = TORII[1] / top,
-      c = Math.cos(TORII_TURN),
-      s = Math.sin(TORII_TURN);
-    for (let o = 0; o < M.n * STRIDE; o += STRIDE) {
-      const dx = (M.d[o] - x) * k,
-        dz = (M.d[o + 2] - z) * k,
-        nx = M.d[o + 3],
-        nz = M.d[o + 5];
-      M.d[o] = x + dx * c - dz * s;
-      M.d[o + 1] *= k;
-      M.d[o + 2] = z + dx * s + dz * c;
-      M.d[o + 3] = nx * c - nz * s;
-      M.d[o + 5] = nx * s + nz * c;
-    }
-  });
-
-/** Two balls of snow in a wide straw hat. Built large, then shrunk to fit between the lantern and the bamboo. */
-const buildSnowman = ([x, z, up]: Vec) =>
-  staticMesh(5200, (M, I) => {
-    const { surface, rod, ball } = pen(M, I),
-      y = ground(x, z) + up,
-      head = y + 0.315;
-    ball([x, y + 0.11, z], [0.155, 0.14, 0.15], SNOW, 0.09, 22, 32);
-    ball([x, head, z], [0.112, 0.103, 0.108], SNOW, 0.07, 22, 32);
-    const face = (a: number, h: number, r: number, size: number) =>
-      ball(
-        [x + Math.sin(a) * r * Math.cos(h), head + Math.sin(h) * r, z + Math.cos(a) * r * Math.cos(h)],
-        [size, size * 1.1, size * 0.7],
-        CHARCOAL,
-        0.3,
-        7,
-        10,
-      );
-    for (const s of [-1, 1]) face(s * 0.36, 0.2, 0.106, 0.0125);
-    for (let i = -2; i <= 2; i++) face(i * 0.17, -0.27 + 0.035 * i * i, 0.107, 0.006);
-    rod([x, head - 0.004, z + 0.095], [x + 0.012, head - 0.014, z + 0.185], 0.0155, 0.002, CARROT, 12);
-    for (const h of [0.1, 0.165])
-      ball([x, y + h, z + 0.146 - 0.35 * Math.abs(h - 0.12)], [0.013, 0.013, 0.01], CHARCOAL, 0.3, 7, 10);
-    // Scarf, wound once with one end hanging.
-    const neck = y + 0.222;
-    for (let i = 0; i < 12; i++) {
-      const wound = (u: number, r: number, h: number) => {
-        const a = ((i + u) / 12) * TAU;
-        return [x + Math.cos(a) * r, neck + h + 0.006 * Math.sin(a * 2), z + Math.sin(a) * r];
-      };
-      surface(
-        3,
-        10,
-        (u, v) => wound(u, 0.092 + 0.02 * Math.cos(v * TAU), 0.022 * Math.sin(v * TAU)),
-        wound(0.5, 0.092, 0),
-        SCARF,
-      );
-    }
+export function torii(M: Geometry, I: number[], [x, height, z]: Vec, turn: number, fine = 1) {
+  const { surface, rod, beam } = pen(M, I, fine),
+    top = 0.58;
+  for (const s of [-1, 1]) {
+    // The posts lean towards each other.
+    rod([x + s * 0.2, -0.5, z], [x + s * 0.168, top - 0.05, z], 0.0265, 0.0215, VERMILION, 18);
+    rod([x + s * 0.2, -0.5, z], [x + s * 0.194, 0.055, z], 0.033, 0.0315, BLACK, 18);
+    rod([x + s * 0.17, top - 0.062, z], [x + s * 0.169, top - 0.05, z], 0.031, 0.031, BLACK, 18);
+    // Wedges that hold the tie beam.
+    for (const d of [-1, 1]) beam([x + s * 0.177 + d * 0.03, top - 0.128, z], 0.012, 0.013, 0.05, BLACK);
+  }
+  beam([x, top - 0.032, z], 0.5, 0.034, 0.05, VERMILION, 0.034, 0.004);
+  beam([x, top - 0.004, z], 0.55, 0.024, 0.072, BLACK, 0.038, 0.008);
+  beam([x, top - 0.15, z], 0.47, 0.03, 0.028, VERMILION);
+  beam([x, top - 0.092, z + 0.002], 0.062, 0.086, 0.022, GOLD);
+  beam([x, top - 0.092, z + 0.009], 0.05, 0.074, 0.022, BLACK);
+  // The rope sags between the posts, thickest in the middle.
+  const rope = (u: number) => [x + (u - 0.5) * 0.35, top - 0.185 - 0.045 * Math.sin(u * Math.PI), z + 0.03];
+  for (let i = 0; i < 14; i++) {
+    const part = (u: number) => (i + u) / 14;
     surface(
-      8,
-      4,
-      (u, v) => [
-        x + 0.052 + (v - 0.5) * (0.042 + 0.012 * u) + 0.012 * u,
-        neck - 0.005 - 0.125 * u,
-        z + 0.106 + 0.052 * Math.sin(Math.min(1, u * 1.4) * 1.5),
-      ],
-      [x, neck, z],
+      2,
+      10,
+      (u, v) => {
+        const c = rope(part(u)),
+          r = 0.006 + 0.008 * Math.sin(part(u) * Math.PI);
+        return [c[0], c[1] + Math.sin(v * TAU) * r, c[2] + Math.cos(v * TAU) * r];
+      },
+      rope(part(0.5)),
+      ROPE,
+    );
+  }
+  // Paper streamers, folded in zigzags.
+  for (const u of [0.2, 0.4, 0.6, 0.8]) {
+    const c = rope(u);
+    for (let i = 0; i < 4; i++) {
+      const cx = c[0] + (i % 2 ? 0.0075 : -0.0045),
+        y = c[1] - 0.01 - i * 0.017;
+      surface(
+        1,
+        1,
+        (p, q) => [cx + (p - 0.5) * 0.02, y - q * 0.022 + (p - 0.5) * 0.008, c[2] + 0.014 + i * 0.002],
+        [cx, y, z - 1],
+        PAPER,
+      );
+    }
+  }
+  const k = height / top,
+    c = Math.cos(turn),
+    s = Math.sin(turn);
+  for (let o = 0; o < M.n * STRIDE; o += STRIDE) {
+    const dx = (M.d[o] - x) * k,
+      dz = (M.d[o + 2] - z) * k,
+      nx = M.d[o + 3],
+      nz = M.d[o + 5];
+    M.d[o] = x + dx * c - dz * s;
+    M.d[o + 1] *= k;
+    M.d[o + 2] = z + dx * s + dz * c;
+    M.d[o + 3] = nx * c - nz * s;
+    M.d[o + 5] = nx * s + nz * c;
+  }
+}
+
+/** Shrunk to fit between the lantern and the bamboo. */
+const buildSnowman = ([x, z, up]: Vec) => staticMesh(5200, (M, I) => snowman(M, I, [x, ground(x, z) + up, z], 0.8));
+
+/** Two balls of snow in a wide straw hat, 47 cm high before `size`. */
+export function snowman(M: Geometry, I: number[], [x, y, z]: Vec, size: number, fine = 1) {
+  const { surface, rod, ball } = pen(M, I, fine),
+    head = y + 0.315;
+  ball([x, y + 0.11, z], [0.155, 0.14, 0.15], SNOW, 0.09, 22, 32);
+  ball([x, head, z], [0.112, 0.103, 0.108], SNOW, 0.07, 22, 32);
+  const face = (a: number, h: number, r: number, wide: number) =>
+    ball(
+      [x + Math.sin(a) * r * Math.cos(h), head + Math.sin(h) * r, z + Math.cos(a) * r * Math.cos(h)],
+      [wide, wide * 1.1, wide * 0.7],
+      CHARCOAL,
+      0.3,
+      7,
+      10,
+    );
+  for (const s of [-1, 1]) face(s * 0.36, 0.2, 0.106, 0.0125);
+  for (let i = -2; i <= 2; i++) face(i * 0.17, -0.27 + 0.035 * i * i, 0.107, 0.006);
+  rod([x, head - 0.004, z + 0.095], [x + 0.012, head - 0.014, z + 0.185], 0.0155, 0.002, CARROT, 12);
+  for (const h of [0.1, 0.165])
+    ball([x, y + h, z + 0.146 - 0.35 * Math.abs(h - 0.12)], [0.013, 0.013, 0.01], CHARCOAL, 0.3, 7, 10);
+  // Scarf, wound once with one end hanging.
+  const neck = y + 0.222;
+  for (let i = 0; i < 12; i++) {
+    const wound = (u: number, r: number, h: number) => {
+      const a = ((i + u) / 12) * TAU;
+      return [x + Math.cos(a) * r, neck + h + 0.006 * Math.sin(a * 2), z + Math.sin(a) * r];
+    };
+    surface(
+      3,
+      10,
+      (u, v) => wound(u, 0.092 + 0.02 * Math.cos(v * TAU), 0.022 * Math.sin(v * TAU)),
+      wound(0.5, 0.092, 0),
       SCARF,
     );
-    surface(
-      8,
-      36,
-      (u, v) => {
-        const r = 0.16 * u,
-          a = v * TAU;
-        return [x + Math.cos(a) * r, head + 0.158 - 0.092 * u ** 1.25, z - 0.03 + Math.sin(a) * r];
-      },
-      [x, head - 0.2, z],
-      STRAW,
-    );
-    // Arms of twigs, each with two fingers.
-    for (const s of [-1, 1]) {
-      const hand = [x + s * 0.265, y + 0.255, z + 0.05];
-      rod([x + s * 0.13, y + 0.16, z + 0.02], hand, 0.0075, 0.005, TWIG, 7);
-      rod(hand, [hand[0] + s * 0.045, hand[1] + 0.012, hand[2]], 0.0045, 0.002, TWIG, 6);
-      rod(hand, [hand[0] + s * 0.012, hand[1] + 0.05, hand[2]], 0.0045, 0.002, TWIG, 6);
-    }
-    for (let i = 0; i < M.n; i++)
-      [x, y, z].forEach((q, j) => (M.d[i * STRIDE + j] = q + (M.d[i * STRIDE + j] - q) * 0.8));
-  });
+  }
+  surface(
+    8,
+    4,
+    (u, v) => [
+      x + 0.052 + (v - 0.5) * (0.042 + 0.012 * u) + 0.012 * u,
+      neck - 0.005 - 0.125 * u,
+      z + 0.106 + 0.052 * Math.sin(Math.min(1, u * 1.4) * 1.5),
+    ],
+    [x, neck, z],
+    SCARF,
+  );
+  surface(
+    8,
+    36,
+    (u, v) => {
+      const r = 0.16 * u,
+        a = v * TAU;
+      return [x + Math.cos(a) * r, head + 0.158 - 0.092 * u ** 1.25, z - 0.03 + Math.sin(a) * r];
+    },
+    [x, head - 0.2, z],
+    STRAW,
+  );
+  // Arms of twigs, each with two fingers.
+  for (const s of [-1, 1]) {
+    const hand = [x + s * 0.265, y + 0.255, z + 0.05];
+    rod([x + s * 0.13, y + 0.16, z + 0.02], hand, 0.0075, 0.005, TWIG, 7);
+    rod(hand, [hand[0] + s * 0.045, hand[1] + 0.012, hand[2]], 0.0045, 0.002, TWIG, 6);
+    rod(hand, [hand[0] + s * 0.012, hand[1] + 0.05, hand[2]], 0.0045, 0.002, TWIG, 6);
+  }
+  for (let i = 0; i < M.n; i++)
+    [x, y, z].forEach((q, j) => (M.d[i * STRIDE + j] = q + (M.d[i * STRIDE + j] - q) * size));
+}
 
 /** A place near the waterfall: how far the way the water runs, how high, and how far across. */
 const nearFall = (along: number, y: number, across: number) => [

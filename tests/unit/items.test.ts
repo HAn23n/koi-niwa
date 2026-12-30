@@ -1,10 +1,11 @@
 import { afterEach, expect, it } from 'vitest';
 import { followOrbit, updateRect, viewport } from '@/domain/camera';
-import { CATALOG, type ItemId } from '@/domain/garden/catalog';
+import { BRIDGE_Y, CATALOG, type ItemId } from '@/domain/garden/catalog';
 import { CELL } from '@/domain/garden/cells';
-import { type Item, itemCentre } from '@/domain/garden/layout';
+import { type Item, itemCentre, itemY } from '@/domain/garden/layout';
 import { closePlot, garden, openPlot } from '@/domain/garden/plot';
 import { whyNot } from '@/domain/garden/rules';
+import { settings } from '@/domain/settings';
 import { type Program, openContext } from '@/engine/gpu';
 import { type LeafBatch, STRIDE } from '@/engine/mesh';
 import { drawShadowCasters, endScene, gardenSlices } from '@/engine/scene';
@@ -14,10 +15,28 @@ import { itemModel, itemWeight } from '@/scenes/items';
 import { normalize } from '@/shared/math';
 
 /** Every kind that has been modelled. */
-const built: ItemId[] = ['bush', 'stoneLantern'];
+const built: ItemId[] = [
+  'bush',
+  'stoneLantern',
+  'lowLantern',
+  'postLantern',
+  'paperLantern',
+  'mushrooms',
+  'umbrella',
+  'bench',
+  'basin',
+  'snowman',
+  'bridge',
+  'bridgeLong',
+  'torii',
+  'flatRock',
+];
 const bushes = built.filter((id) => CATALOG[id].category === 'bushes');
 
-afterEach(closePlot);
+afterEach(() => {
+  closePlot();
+  settings.theme = 'garden';
+});
 
 /** The outermost points of every leaf: its foot, its tip and both sides. */
 function leafPoints({ d, n }: LeafBatch) {
@@ -38,6 +57,21 @@ function points(id: ItemId) {
     ...Array.from({ length: solid?.n ?? 0 }, (_, i) => [...solid!.d.subarray(i * STRIDE, i * STRIDE + 3)]),
     ...[leaves, petals].flatMap((b) => (b ? leafPoints(b) : [])),
   ];
+}
+
+/** Height of the highest triangle of a model over a point, or -Infinity. */
+function heightAt(id: ItemId, x: number, z: number) {
+  const { d, idx } = itemModel(id).solid!;
+  let best = -Infinity;
+  for (let i = 0; i < idx!.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => d.subarray(idx![i + k] * STRIDE)),
+      area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]),
+      v = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / area,
+      w = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / area;
+    if (Math.abs(area) > 1e-9 && v >= 0 && w >= 0 && v + w <= 1)
+      best = Math.max(best, a[1] + v * (b[1] - a[1]) + w * (c[1] - a[1]));
+  }
+  return best;
 }
 
 it.each(built)('%s fits its cells and stands on the ground', (id) => {
@@ -67,6 +101,43 @@ it.each(bushes)('%s stays full on every side when thinned', (id) => {
     expect(count / few).toBeGreaterThanOrEqual(0.15);
     expect(count / few).toBeLessThanOrEqual(0.35);
   }
+});
+
+it('a lantern on a bridge stands on its planks', () => {
+  for (const id of ['bridge', 'bridgeLong'] as const) {
+    // Across the stream between the two ponds of the starter garden.
+    const bridge: Item = { id, x: 42, z: 10, turn: 0 };
+    openPlot({ ...garden.layout, items: [] });
+    expect(whyNot(garden.layout, bridge)).toBeNull();
+    openPlot({ ...garden.layout, items: [bridge] });
+    for (const end of [0, CATALOG[id].size[1] - 1])
+      for (const side of [0, 1, 2]) {
+        const lantern: Item = { id: 'paperLantern', x: bridge.x + side, z: bridge.z + end, turn: 0 };
+        expect(whyNot(garden.layout, lantern)).toBeNull();
+        expect(itemY(garden.layout, lantern)).toBe(BRIDGE_Y);
+      }
+    // Level from one end to the other, with nothing in the way: the middle of every plank, across the whole width.
+    const d = CATALOG[id].size[1] * CELL,
+      planks = d * 7;
+    for (let i = 0; i < planks; i++)
+      for (const x of [-0.33, -0.1, 0.1, 0.33])
+        expect(Math.abs(heightAt(id, x, ((i + 0.5) / planks - 0.5) * d) - BRIDGE_Y)).toBeLessThanOrEqual(0.005);
+  }
+});
+
+it('shows the snowman in winter only', () => {
+  const slices = () => {
+    updateRect();
+    return gardenSlices(0).length;
+  };
+  openPlot({ ...garden.layout, items: [] });
+  Object.assign(viewport, { w: 960, h: 540 });
+  followOrbit();
+  const none = slices();
+  openPlot({ ...garden.layout, items: [{ id: 'snowman', x: 32, z: 8, turn: 0 }] });
+  expect(slices()).toBe(none);
+  settings.theme = 'winter';
+  expect(slices()).toBe(none + 1);
 });
 
 it('draws nothing of the classic garden moved', () => {

@@ -9,7 +9,7 @@ import { light, sky } from '@/domain/sky';
 import { WISH_COLORS, wishes } from '@/domain/wishes';
 import { world } from '@/domain/world';
 import { gl, gpuReady, register, tex } from '@/engine/gpu';
-import { changed, mesh, setIdx, upload, vert } from '@/engine/mesh';
+import { type Geometry, changed, mesh, setIdx, upload, vert } from '@/engine/mesh';
 import { glowProgram } from '@/engine/shaders/sprites';
 import { lampUniforms, bindProgram } from '@/engine/uniforms';
 import { clamp, hash, mix3 } from '@/shared/math';
@@ -113,9 +113,19 @@ export function inkText(t: string, slot: number, ci: number) {
   if (gpuReady()) sendInk();
 }
 
-function lantern(x: number, y: number, z: number, w: number, h: number, yaw: number, ink = -1) {
-  const b = lampMesh,
-    c = Math.cos(yaw),
+/** A paper lantern, 1.32 times as high as `h`. Drawn into the lamps of this frame, or into another mesh. */
+export function lantern(
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  yaw: number,
+  ink = -1,
+  b: Geometry = lampMesh,
+  idx = lNeed ? lIdx : null,
+) {
+  const c = Math.cos(yaw),
     s = Math.sin(yaw),
     P = (a: number, u: number, d: number) => [x + a * c - d * s, y + u, z + a * s + d * c],
     Q = (p: number[][], n: number[], m: number, uv: number[][]) => {
@@ -123,7 +133,7 @@ function lantern(x: number, y: number, z: number, w: number, h: number, yaw: num
       p.forEach((v, i) =>
         vert(b, ...v, ...n, ...uv[i], m === 5 && ink >= 0 ? 5.5 : m, m === 5 && ink >= 0 ? ink : 0.3, 0, 0),
       );
-      lNeed && lIdx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      idx?.push(o, o + 1, o + 2, o, o + 2, o + 3);
     },
     U = [
       [0, 0],

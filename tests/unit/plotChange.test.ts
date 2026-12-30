@@ -247,9 +247,9 @@ it('finds open water between rocks, even where they fill a pond', () => {
 });
 it('turns the posts of a gate with it', () => {
   const [x, z] = put('torii', 31, 23, 1);
-  expect(clearance(x, z + 0.16)).toBeCloseTo(-0.035);
-  expect(clearance(x, z - 0.16)).toBeCloseTo(-0.035);
-  expect(clearance(x + 0.16, z)).toBeGreaterThan(0.1);
+  expect(clearance(x, z + 0.23)).toBeCloseTo(-0.04);
+  expect(clearance(x, z - 0.23)).toBeCloseTo(-0.04);
+  expect(clearance(x + 0.23, z)).toBeGreaterThan(0.1);
 });
 it('finds the middle of the largest pond', () => {
   setLayout(ponds([5, -6, 0.8], [-4, -3, 1.5]));
