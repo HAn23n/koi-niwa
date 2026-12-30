@@ -130,7 +130,7 @@ svg.i {
   .dock button:hover:not([aria-expanded='true']),
   .corner button:hover:not([aria-pressed='true']),
   .tile:hover:not([aria-pressed='true']),
-  .chip:hover {
+  .chip:hover:not(:disabled) {
     background: rgba(241, 234, 216, 0.13);
   }
 }
@@ -254,6 +254,10 @@ svg.i {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .chip {
   min-height: 40px;

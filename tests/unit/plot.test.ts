@@ -7,6 +7,8 @@ import { basinAt, basins, shoreDist } from '@/domain/pond';
 import { DEFAULTS, settings } from '@/domain/settings';
 import { update } from '@/domain/update';
 import { drops, ripple, world } from '@/domain/world';
+import { STRIDE } from '@/engine/mesh';
+import { plotScene } from '@/scenes/plot';
 
 beforeEach(() => {
   openPlot();
@@ -94,4 +96,27 @@ it('rains on the water of the whole plot, and not on land', () => {
   }
   expect(Math.min(...xs)).toBeLessThan(-5);
   expect(Math.max(...xs)).toBeGreaterThan(5);
+});
+it('grows as many leaves as the classic garden, all on dry land', () => {
+  const { plants } = plotScene();
+  const triangles = plants.reduce((n, b) => n + (b.n * b.cnt) / 3, 0);
+  expect(triangles).toBeGreaterThan(1_000_000);
+  for (const b of plants) {
+    expect(b.bins).toHaveLength(1);
+    for (let i = 0; i < b.n; i++) expect(shoreDist(b.d[i * 16], b.d[i * 16 + 2])).toBeLessThan(0);
+  }
+});
+it('covers the plot and the land around it as far as the camera sees, with its water open', () => {
+  const { d, n } = plotScene().ground;
+  const at = (i: number) => [d[i * STRIDE], d[i * STRIDE + 1], d[i * STRIDE + 2]];
+  const points = Array.from({ length: n }, (_, i) => at(i));
+  // The camera stands up to 9.2 m behind its point and sees 20 m far and 12 m to each side.
+  for (const [axis, low, high] of [
+    [0, -8, 8],
+    [2, -9, 3],
+  ]) {
+    expect(Math.min(...points.map((q) => q[axis]))).toBeLessThanOrEqual(low - 16.3);
+    expect(Math.max(...points.map((q) => q[axis]))).toBeGreaterThanOrEqual(high + 16.3);
+  }
+  for (const [x, y, z] of points) expect(y > 0).toBe(shoreDist(x, z) <= 0);
 });

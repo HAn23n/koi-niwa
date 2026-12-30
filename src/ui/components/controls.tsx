@@ -127,8 +127,8 @@ export function Switch({ setting, title }: { setting: KeysOf<boolean>; title: st
   );
 }
 
-export const Chip = ({ onClick, children }: { onClick(): void; children: ReactNode }) => (
-  <button type="button" className="chip" onClick={onClick}>
+export const Chip = ({ onClick, disabled, children }: { onClick(): void; disabled?: boolean; children: ReactNode }) => (
+  <button type="button" className="chip" disabled={disabled} onClick={onClick}>
     {children}
   </button>
 );

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { book } from '@/domain/book';
+import { closePlot, openPlot } from '@/domain/garden/plot';
 import { pets } from '@/domain/pets';
 import { DEFAULTS, settings } from '@/domain/settings';
 import {
@@ -11,10 +12,12 @@ import {
   SAVE_KEY,
   SAVE_VERSION,
   saveNow,
+  saveTier,
 } from '@/services/storage';
 
 const memory = new Map<string, string>();
 beforeEach(() => {
+  closePlot();
   memory.clear();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => memory.get(k) ?? null,
@@ -96,4 +99,30 @@ describe('moving to another device', () => {
     await expect(importSave(new Blob([text]))).rejects.toBeInstanceOf(InvalidSaveError);
     expect(pets[0].meals).toBe(9);
   });
+});
+
+it('starts the new plot with fish of its own', () => {
+  pets[0].name = 'Taro';
+  pets[0].meals = 42;
+  saveNow();
+  pets[0].name = 'fresh';
+  pets[0].meals = 0;
+  openPlot();
+  loadSave();
+  expect(pets[0]).toMatchObject({ name: 'fresh', meals: 0 });
+  closePlot();
+  loadSave();
+  expect(pets[0]).toMatchObject({ name: 'Taro', meals: 42 });
+});
+it('never writes over the classic garden from the new plot', () => {
+  saveNow();
+  saveTier(1);
+  const before = new Map(memory);
+  openPlot();
+  settings.theme = 'winter';
+  pets[0].meals = 50;
+  saveNow();
+  saveTier(2);
+  closePlot();
+  expect(new Map(memory)).toEqual(before);
 });

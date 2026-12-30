@@ -2,6 +2,7 @@
 import { setView } from '@/domain/camera';
 import { setFish, syncFry } from '@/domain/fish';
 import { changeSeasonLeaves } from '@/domain/leaves';
+import { place } from '@/domain/place';
 import { pickGraphics, quality } from '@/domain/quality';
 import { type Settings, settings } from '@/domain/settings';
 import { clock, sky } from '@/domain/sky';
@@ -28,10 +29,41 @@ const CASTS_SHADOW = [
 
 const GRAPHICS = ['quality', 'gScale', 'gMsaa', 'gLeaves', 'gSoft', 'gSway', 'gFur', 'adapt'] as const;
 
+/** What has a fixed spot in the classic garden, and so none in the player's own. */
+const CLASSIC_ONLY = [
+  'turtle',
+  'bird',
+  'birdPair',
+  'cat',
+  'ducks',
+  'rabbit',
+  'squirrel',
+  'owl',
+  'torii',
+  'snowman',
+  'waterfall',
+  'toro',
+  'shishi',
+  'glowShroom',
+  'lotus',
+  'lamps',
+  'floatLamps',
+  'wagasa',
+  'frog',
+] as const;
+
+/** Never saved: see saveNow. */
+function leaveOutClassic() {
+  for (const key of CLASSIC_ONLY) settings[key] = false;
+  Object.assign(settings, { flies: 0, butts: 0, fireflies: 0, leaves: 0, view: 'pond' });
+  app.set({ settings: { ...settings } });
+}
+
 /** Tells the interface whether lanterns would glow now. */
 export const publishDark = () => app.set({ dark: sky.phase === 'night' || sky.phase === 'dusk' });
 
 export function applySettings() {
+  if (place.kind === 'mine') leaveOutClassic();
   const old = previous;
   previous = { ...settings };
   world.raining = settings.weather === 'rain' && settings.theme !== 'winter';

@@ -1,5 +1,6 @@
 /** Draws the garden: the ground everyone shares, what the season adds, and the few parts that move. */
 import { inView } from '@/domain/camera';
+import { place } from '@/domain/place';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
 import { type Program, gl } from '@/engine/gpu';
@@ -15,6 +16,7 @@ import { shishiMesh } from '@/scenes/actors/shishi';
 import { corner } from '@/scenes/corner';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
+import { plotScene } from '@/scenes/plot';
 import { props } from '@/scenes/props';
 import { currentSeason } from '@/scenes/seasons';
 
@@ -22,6 +24,7 @@ import { currentSeason } from '@/scenes/seasons';
 export type Pass = 0 | 1 | 2;
 
 function solidMeshes(): Mesh[] {
+  if (place.kind === 'mine') return [plotScene().ground];
   const d = decor(),
     meshes = [gardenBase().mesh, corner().wood, ...currentSeason().meshes()];
   if (settings.turtle) meshes.push(d.rock);
@@ -37,9 +40,10 @@ function solidMeshes(): Mesh[] {
 function leafParts(pass: Pass): { batch: LeafBatch; share: number; grow: number }[] {
   // The shadow map always gets every leaf; the reflection makes do with half.
   const share = pass === 1 ? 1 : graphics.leaves * (pass === 2 ? 0.5 : 1),
-    g = gardenBase(),
+    grow = fillGaps(share);
+  if (place.kind === 'mine') return plotScene().plants.map((batch) => ({ batch, share, grow }));
+  const g = gardenBase(),
     kit = currentSeason(),
-    grow = fillGaps(share),
     bloom = Math.min(1, share * 1.15);
   const parts = [
     { batch: g.shrubs, share, grow },

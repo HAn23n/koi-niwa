@@ -4,6 +4,7 @@
  */
 import { type Book, book, parseBook } from '@/domain/book';
 import { type Pet, parsePets, pets } from '@/domain/pets';
+import { place } from '@/domain/place';
 import { type Settings, parseSettings, settings } from '@/domain/settings';
 
 export const SAVE_KEY = 'koi-niwa';
@@ -46,7 +47,8 @@ export function migrate(raw: unknown): Record<string, unknown> | null {
 /** Puts a record into the running pond. Anything missing or invalid keeps its current value. */
 function restore(save: Record<string, unknown>) {
   Object.assign(settings, parseSettings(save.settings));
-  parsePets(save.pets)?.forEach((pet, i) => Object.assign(pets[i], pet));
+  // The player's own garden has other fish than the classic one.
+  if (place.kind === 'classic') parsePets(save.pets)?.forEach((pet, i) => Object.assign(pets[i], pet));
   for (const id of Object.keys(book) as (keyof Book)[]) delete book[id];
   Object.assign(book, parseBook(save.book));
 }
@@ -85,9 +87,11 @@ export function saveSoon() {
   clearTimeout(timer);
   timer = window.setTimeout(saveNow, 400);
 }
+// shortcut: the player's own garden is not saved, so that it cannot spoil the classic one; phase 2 gives it a record
 export function saveNow() {
   clearTimeout(timer);
   timer = 0;
+  if (place.kind === 'mine') return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
   } catch {
@@ -125,6 +129,7 @@ export function loadTier() {
   }
 }
 export function saveTier(tier: number) {
+  if (place.kind === 'mine') return;
   try {
     localStorage.setItem(PERF_KEY, String(tier));
   } catch {
