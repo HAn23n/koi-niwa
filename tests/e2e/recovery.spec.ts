@@ -95,6 +95,7 @@ test('a plot that cannot start leads back to the classic garden', async ({ page,
 
 test('a plot that stopped leads back to the classic garden, even when nothing can be saved', async ({ page }) => {
   await openPond(page, '/?lang=en&place=mine');
+  expect(new URL(page.url()).search).toBe('?lang=en');
   expect((await readSave(page)).settings.place).toBe('mine');
   await page.evaluate(() => {
     Storage.prototype.setItem = () => {
