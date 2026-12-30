@@ -212,6 +212,14 @@ it('turns the bamboo towards the water by itself', () => {
   aimAt('shishi', 5, 5);
   expect(edit.problem).toBe('needsBank');
 });
+it('turns the bamboo as soon as another angle fits, wherever the pointer came from', () => {
+  choose('shishi');
+  aim(...metres(22.1, 23.5));
+  expect(edit.problem).toBe('needsBank');
+  aim(...metres(22.7, 23.5)); // the same cells as it is turned now
+  expect(edit.held).toEqual(item('shishi', 22, 22, 1));
+  expect(edit.problem).toBeNull();
+});
 it('turns what is held around the pointer', () => {
   choose('hedge');
   aimAt('hedge', 10, 10);

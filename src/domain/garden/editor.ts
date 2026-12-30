@@ -169,8 +169,8 @@ export function aim(x: number, z: number) {
   const { held } = edit;
   if (held) {
     const next = atPointer(held.id, held.turn);
-    // On the same cells nothing is new. A bush just planted is no problem for the next one until that moves.
-    if (!same(next, held)) {
+    // A bush just planted is no problem for the next one until that moves to other cells.
+    if (edit.problem || !same(next, held)) {
       const turns = CATALOG[held.id].surface === 'bank' ? [0, 1, 2, 3] : [0];
       edit.held = turns.map((by) => atPointer(held.id, turned(held.turn, by))).find((item) => !problemOf(item)) ?? next;
       edit.problem = problemOf(edit.held);
