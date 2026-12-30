@@ -1,11 +1,21 @@
 /** GLSL shared by several programs. */
-import { CAM_H, COS_P, FOCAL, POOL_H, POOL_W, POOL_X0, POOL_Z0, SIN_P } from '@/shared/projection';
+import { CAM_H, COS_P, FOCAL, SIN_P } from '@/shared/projection';
 
 const CAMU = `
 #ifndef CAMU_
 #define CAMU_
 uniform vec3 uCP;
 uniform vec4 uCV;
+/* Cosine and sine of the camera's turn */
+uniform vec2 uYaw;
+/* 1 in the player's own garden, where nothing has a fixed place */
+uniform float uFree;
+vec2 toView(vec2 p) {
+  return vec2(uYaw.x*p.x-uYaw.y*p.y, uYaw.y*p.x+uYaw.x*p.y);
+}
+vec2 fromView(vec2 p) {
+  return vec2(uYaw.x*p.x+uYaw.y*p.y, -uYaw.y*p.x+uYaw.x*p.y);
+}
 #endif
 `;
 
@@ -16,24 +26,30 @@ export const CAM =
 #define HC uCP.y
 #define SP uCV.x
 #define CP uCV.y
-const vec4 GR = vec4(${POOL_X0}, ${POOL_Z0}, ${POOL_W.toFixed(3)}, ${POOL_H.toFixed(3)});
+#define GR uGR
+uniform vec4 uGR;
 uniform vec4 uRect;
+uniform vec2 uDepth;
+/* Where the reference camera sees a point of the water. The player's own garden has the middle of it everywhere. */
 vec2 mainUV(vec2 P) {
+  if (uFree>.5)return vec2(.5, .62);
   vec3 d = vec3(P.x, -${CAM_H.toFixed(1)}, P.y);
   float yc = d.y*${COS_P.toFixed(6)}-d.z*${SIN_P.toFixed(6)}, zc = max(-d.y*${SIN_P.toFixed(6)}-d.z*${COS_P.toFixed(6)}, .2);
   return vec2(1024.+${FOCAL}.*d.x/zc, 576.-${FOCAL}.*yc/zc)/vec2(2048., 1152.);
 }
 vec4 proj(vec3 p) {
   vec3 d = p-uCP;
+  d.xz = toView(d.xz);
   float yc = d.y*CP-d.z*SP, zc = -d.y*SP-d.z*CP;
   vec2 px = vec2(1024.+F*d.x/zc, 576.-F*yc/zc)/vec2(2048., 1152.);
   vec2 q = (px-uRect.xy)/uRect.zw;
-  return vec4((q.x*2.-1.)*zc, (1.-q.y*2.)*zc, (zc-5.2)*.2*zc, zc);
+  return vec4((q.x*2.-1.)*zc, (1.-q.y*2.)*zc, (zc-uDepth.x)*uDepth.y*zc, zc);
 }
 vec3 rayOf(vec2 uv) {
   vec2 a = (uv*vec2(2048., 1152.)-vec2(1024., 576.))/F;
   a.y = -a.y;
-  return vec3(a.x, a.y*CP-SP, -a.y*SP-CP);
+  vec2 h = fromView(vec2(a.x, -a.y*SP-CP));
+  return vec3(h.x, a.y*CP-SP, h.y);
 }
 `;
 
@@ -94,7 +110,7 @@ uniform vec3 uMistC;
 float mistD(vec2 q, float h) {
   vec2 w = q*vec2(.75, 1.25)+vec2(uT*.055, uT*.018)+h*11.;
   float n = fbm(w+fbm(w*.7+uT*.02)*1.1);
-  return smoothstep(.36, .80, n)*mix(1., .5, smoothstep(1.6, 3.4, abs(q.x+.2)));
+  return smoothstep(.36, .80, n)*mix(1., .5, smoothstep(1.6, 3.4, abs(q.x+.2))*(1.-uFree));
 }
 vec3 mist(vec3 c, vec3 p) {
   if (uMist<.01)return c;
@@ -213,10 +229,11 @@ float gobo(vec3 p) {
   vec2 q = p.xz-LD.xz/LD.y*p.y;
   float n = fbm(q*1.25+vec2(4.+uT*.012, 1.7));
   float b = .17*smoothstep(-1.5, -2.2, q.x)*smoothstep(-4.6, -3.9, q.y)+.13*smoothstep(.5, .9, q.x)*smoothstep(-3.2, -2.9, q.y)*smoothstep(-1.9, -2.2, q.y)+.04*smoothstep(.4, 1.4, q.x)*smoothstep(-4.8, -5.2, q.y);
-  return smoothstep(.41, .54, n+b)*uSun;
+  return smoothstep(.41, .54, n+b*(1.-uFree))*uSun;
 }
 float shad(vec3 p, float bias) {
   vec3 s = (uSMm*vec4(p, 1)).xyz*.5+.5;
+  if (uFree>.5&&any(greaterThan(abs(s-.5), vec3(.5))))return 1.;
   s.z -= bias;
   if (uLow>.5)return texture(uSM, s);
   float a = 0.;

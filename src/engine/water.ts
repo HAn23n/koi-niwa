@@ -1,19 +1,19 @@
 /** The water surface: a wave simulation on the GPU that swaps two height maps, and the map of the shore. */
+import { place } from '@/domain/place';
 import { shoreDist } from '@/domain/pond';
 import { drops, world } from '@/domain/world';
-import { bindTex, fbo, gl, quad, register, tex } from '@/engine/gpu';
-import { SIM_H, SIM_W, simProgram } from '@/engine/shaders/waves';
+import { type Program, bindTex, fbo, gl, quad, register, tex } from '@/engine/gpu';
+import { simProgram } from '@/engine/shaders/waves';
 import { clamp } from '@/shared/math';
-import { POOL_H, POOL_W, POOL_X0, POOL_Z0 } from '@/shared/projection';
 
 const shoreMap = () => {
-  const w = 155,
-    h = 100,
+  const [w, h] = place.shoreMap,
+    [x0, z0, W, H] = place.frame,
     d = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       d[(j * w + i) * 4] = clamp(
-        (shoreDist(POOL_X0 + ((i + 0.5) / w) * POOL_W, POOL_Z0 + ((j + 0.5) / h) * POOL_H) * 0.5 + 0.5) * 255,
+        (shoreDist(x0 + ((i + 0.5) / w) * W, z0 + ((j + 0.5) / h) * H) * 0.5 + 0.5) * 255,
         0,
         255,
       );
@@ -29,7 +29,7 @@ export const water = register({
   /** How far the picture is between the last two steps, so waves move evenly at any frame rate. */
   mix: 1,
   create() {
-    this.tex = [0, 1].map(() => tex(SIM_W, SIM_H, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null));
+    this.tex = [0, 1].map(() => tex(place.sim[0], place.sim[1], gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null));
     this.fbo = this.tex.map(fbo);
     const s = shoreMap();
     this.shore = tex(s.w, s.h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, s.d);
@@ -52,6 +52,13 @@ function calmWater() {
   }
 }
 
+/** What the water covers. Uniforms a program does not have are ignored. */
+export function bindFrame(p: Program) {
+  gl.uniform4fv(p.u.uGR, place.frame);
+  gl.uniform2f(p.u.uSim, 1 / place.sim[0], 1 / place.sim[1]);
+  gl.uniform1f(p.u.uFree, place.kind === 'mine' ? 1 : 0);
+}
+
 const MAX_DROPS = 24;
 const dropData = new Float32Array(MAX_DROPS * 4);
 
@@ -61,12 +68,15 @@ export function simStep() {
   gl.bindVertexArray(quad.vao);
   gl.disable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST);
-  gl.viewport(0, 0, SIM_W, SIM_H);
+  gl.viewport(0, 0, place.sim[0], place.sim[1]);
   const n = Math.min(MAX_DROPS, drops.length);
   for (let i = 0; i < n; i++) dropData.set(drops[i], i * 4);
   drops.splice(0, n);
   gl.bindFramebuffer(gl.FRAMEBUFFER, water.fbo[1 - water.cur]);
   bindTex(simProgram, 'uH', water.tex[water.cur], 0);
+  bindTex(simProgram, 'uSdf', water.shore, 1);
+  bindFrame(simProgram);
+  gl.uniform1f(simProgram.u.uSpring, place.spring);
   gl.uniform4fv(simProgram.u.uD, dropData);
   gl.uniform1i(simProgram.u.uN, n);
   gl.uniform1f(simProgram.u.uWet, world.wet);

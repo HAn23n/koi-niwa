@@ -4,12 +4,13 @@ import { breathU } from '@/domain/breath';
 import { cam, viewport } from '@/domain/camera';
 import { drift } from '@/domain/leaves';
 import { moonPhase } from '@/domain/moon';
+import { place } from '@/domain/place';
 import { graphics } from '@/domain/quality';
 import { hasPetals, settings } from '@/domain/settings';
 import { light, sky } from '@/domain/sky';
 import { world } from '@/domain/world';
 import { type Program, gl } from '@/engine/gpu';
-import { water } from '@/engine/water';
+import { bindFrame, water } from '@/engine/water';
 import { padUniforms } from '@/domain/pond';
 import { FOCAL } from '@/shared/projection';
 
@@ -35,6 +36,9 @@ export function bindProgram(p: Program) {
   gl.useProgram(p.p);
   if (p.u.uCP) gl.uniform3f(p.u.uCP, cam.p[0], cam.p[1], cam.p[2]);
   if (p.u.uCV) gl.uniform4f(p.u.uCV, Math.sin(cam.a), Math.cos(cam.a), FOCAL, 0);
+  gl.uniform2f(p.u.uYaw, Math.cos(cam.yaw), Math.sin(cam.yaw));
+  gl.uniform2f(p.u.uDepth, place.depth[0], place.depth[1]);
+  bindFrame(p);
   const UW_ = cam.mode === 'under';
   if (p.u.uFace) gl.uniform2f(p.u.uFace, FACES[settings.face], EYES[settings.eyec]);
   if (p.u.uCat) {

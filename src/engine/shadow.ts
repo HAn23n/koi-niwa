@@ -1,4 +1,5 @@
 /** Shadow map of the still garden. The sun barely moves, so it is baked only when the light or the garden changes. */
+import { place } from '@/domain/place';
 import { settings } from '@/domain/settings';
 import { light } from '@/domain/sky';
 import { gl, register } from '@/engine/gpu';
@@ -11,9 +12,7 @@ const SIZE = 2048;
 function shadowMatrix(L: number[]) {
   const X = normalize([L[1], -L[0], 0]);
   const Y = [L[1] * X[2] - L[2] * X[1], L[2] * X[0] - L[0] * X[2], L[0] * X[1] - L[1] * X[0]];
-  const center = [0, 0.7, -4.4],
-    s = 4.6,
-    h = 6;
+  const { center, half: s, depth: h } = place.shadow;
   const shift = (a: number[]) => -(a[0] * center[0] + a[1] * center[1] + a[2] * center[2]);
   return new Float32Array([
     X[0] / s,

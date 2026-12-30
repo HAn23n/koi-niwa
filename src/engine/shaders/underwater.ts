@@ -1,7 +1,6 @@
 /** The underwater view. */
 import { prog } from '@/engine/gpu';
 import { CAM, LGT, NOISE, QUAD, UWG, WAVE } from '@/engine/shaders/chunks';
-import { SIM_H, SIM_W } from '@/engine/shaders/waves';
 
 export const underProgram = prog(
   QUAD,
@@ -11,6 +10,7 @@ out vec4 o;
 uniform sampler2D uFish, uSdf;
 uniform float uT, uWet, uExp, uNight, uFall, uSnow, uSakT, uMoss;
 uniform vec3 uSkyC;
+uniform vec2 uSim;
 ` +
     CAM +
     WAVE +
@@ -68,7 +68,7 @@ void main() {
     c = mix(wc, c, exp(-t*vec3(.58, .36, .44)));
   } else if(rd.y>.004&&tS<7.5) {
     vec3 p = ro+rd*tS;
-    vec2 g = (p.xz-GR.xy)/GR.zw, e = 1./vec2(${SIM_W}., ${SIM_H}.);
+    vec2 g = (p.xz-GR.xy)/GR.zw, e = uSim;
     vec2 dh = vec2(wave(g+vec2(e.x, 0))-wave(g-vec2(e.x, 0)), wave(g+vec2(0, e.y))-wave(g-vec2(0, e.y)))/(2.*GR.zw*e);
     dh = dh/(1.+length(dh)*1.4);
     vec2 s = dh*.9+vg_(p.xz*3.+uT*.25)*.05+vg_(p.xz*vec2(7., 11.)-uT*.4)*.045+vg_(p.xz*19.+uT*.7)*.02;

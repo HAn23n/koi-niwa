@@ -1,7 +1,6 @@
 /** Final image: water surface, refraction, reflection, mist and grading. */
 import { prog } from '@/engine/gpu';
 import { CAM, LGT, MIST, NOISE, PET, QUAD, WAVE } from '@/engine/shaders/chunks';
-import { SIM_H, SIM_W } from '@/engine/shaders/waves';
 
 export const mainProgram = prog(
   QUAD,
@@ -15,6 +14,7 @@ uniform float uDuck, uRaft, uMoon;
 uniform vec4 uBr;
 uniform vec2 uDrift;
 uniform float uLow;
+uniform vec2 uSim;
 ` +
     CAM +
     WAVE +
@@ -89,7 +89,7 @@ void main() {
   vec3 col = sn.rgb;
   if (sn.a<.996) {
     vec2 g = (P-GR.xy)/GR.zw;
-    vec2 e = 1./vec2(${SIM_W}., ${SIM_H}.);
+    vec2 e = uSim;
     vec2 dh = vec2(wave(g+vec2(e.x, 0))-wave(g-vec2(e.x, 0)), wave(g+vec2(0, e.y))-wave(g-vec2(0, e.y)))/(2.*GR.zw*e);
     dh = dh/(1.+length(dh)*1.4);
     float bg = 0.;
@@ -102,7 +102,9 @@ void main() {
       bg = (bg+.16*smoothstep(uBr.z+.02, uBr.z-.25, bd))*uBr.w;
     }
     float calm = mix(.45, 1., smoothstep(.02, .35, mu.x))*mix(.35, 1., smoothstep(.33, .5, mu.y));
-    vec2 s = ambient(P, uT)*calm*(1.-.25*uWet)+dh*.75;
+    /* The slope of the water in the garden, and as the camera sees it */
+    vec2 sw = ambient(P, uT)*calm*(1.-.25*uWet)+dh*.75;
+    vec2 s = toView(sw);
     vec2 rf = vec2(s.x, s.y*.75)*min(F/dist, 820.)*.13/vec2(2048., 1152.);
     vec2 fu = uv-rf;
     vec3 rf3 = rayOf(fu);
@@ -113,9 +115,9 @@ void main() {
     fs.y = 1.-fs.y;
     float shal;
     vec3 fl = floorCol(mainUV(FP), FP, sd, shal);
-    float under = smoothstep(.66, .95, P.x)*smoothstep(-3.0, -2.75, P.y)*(1.-smoothstep(-2.38, -2.05, P.y));
+    float under = smoothstep(.66, .95, P.x)*smoothstep(-3.0, -2.75, P.y)*(1.-smoothstep(-2.38, -2.05, P.y))*(1.-uFree);
     fl *= 1.-.8*under;
-    vec2 cq = P*5.+s*3.;
+    vec2 cq = P*5.+sw*3.;
     cq += vec2(vn(cq*.6+uT*.4), vn(cq*.6-uT*.36+9.))*2.4;
     float ca = pow(1.-smoothstep(0., .15, abs(vn(cq+uT*.22)-.5)), 2.);
     fl *= 1.+ca*.75*(shal+.12)*(1.-uWet);
@@ -131,7 +133,7 @@ void main() {
     fc *= fc;
     vec3 w = mix(fl, fc, fi.a);
     /* Reflection: sample the leaves and the sky along the direction the water mirrors */
-    float bn = fbm(P*vec2(.9, 1.2)+s*3.+20.);
+    float bn = fbm(P*vec2(.9, 1.2)+sw*3.+20.);
     vec3 br = mix(vec3(.17, .20, .095)*lit, uSkyC, smoothstep(.30, .58, bn+(mu.y-.62)*.45));
     br *= mix(.12, 1., smoothstep(.36, .56, mu.y+(bn-.5)*.12));
     br *= 1.-.75*under;
@@ -140,7 +142,7 @@ void main() {
     vec4 mr = texture(uRefl, ru);
     vec3 mc = mr.a>.01?mr.rgb/mr.a:vec3(0);
     mc = min(mc*mc, vec3(1.));
-    vec2 en = P*vec2(1.9, 3.0)+s*vec2(16., 34.)+vec2(3., 1.);
+    vec2 en = P*vec2(1.9, 3.0)+sw*vec2(16., 34.)+vec2(3., 1.);
     float ev = fbm(en*1.15);
     float gl = smoothstep(.505, .635, ev+s.y*1.3);
     float gl2 = smoothstep(.42, .60, ev);
@@ -157,11 +159,11 @@ void main() {
     rn = mix(rn, w*.9+mc*.30+grey*.03, mr.a*.8);
     vec3 c = mix(dry, rn, uWet);
     /* Wave crests */
-    float crest = dot(dh, vec2(-.35, .94));
+    float crest = dot(toView(dh), vec2(-.35, .94));
     vec3 li = mix(vec3(.62, .70, .72)*mix(uSkyC*1.3, lit, .5), vec3(.50, .56, .59)*uAmbC, uWet);
     c += li*max(crest, 0.)*mix(.55, .62, uWet)*(.35+dot(br, vec3(.5)));
     c *= 1.-clamp(-crest*.9, 0., .5);
-    vec3 Nn = normalize(vec3(-s.x*2.2, 1., -s.y*2.2));
+    vec3 Nn = normalize(vec3(-sw.x*2.2, 1., -sw.y*2.2));
     vec3 L = normalize(vec3(-.42, 1., -.95)), Vv = normalize(-rd);
     c += pow(max(dot(Nn, normalize(L+Vv)), 0.), 2600.)*vec3(.9, .85, .72)*uSunC*(1.-uWet)*smoothstep(.12, .5, dot(br, vec3(.4)));
     c += mc*smoothstep(.30, .75, mc.r)*mr.a*.95*uLampK+mr.rgb*mr.rgb*(1.-mr.a)*.7;
@@ -184,13 +186,13 @@ void main() {
       c += (vec3(.50, .465, .385)*disc*mix(.035, 1., lit)+vec3(.55, .66, .90)*(exp(-ml*9.)*.085+exp(-ml*34.)*.10)*(.2+.8*full))*ok;
     }
     if (uRaft>.005||uDuck>.01) {
-      vec2 fp = P+s*.05-uDrift;
+      vec2 fp = P+sw*.05-uDrift;
       float push = 1.-smoothstep(.10, .42, length(dh));
       float shr = 1.-smoothstep(.02, .36, sd);
       vec3 pl = lit*(.62+.5*smoothstep(.35, .65, fbm(P*1.5+3.)))+lamps(vec3(P.x, .01, P.y), vec3(0, 1, 0))*.9;
       if (uDuck>.01) {
         /* Duckweed */
-        vec2 dp = P+s*.045+vec2(uT*.0012, 0.);
+        vec2 dp = P+sw*.045+vec2(uT*.0012, 0.);
         float dm = fbm(dp*vec2(2.1, 2.9)+31.);
         float dn = clamp(shr*1.15*smoothstep(.36, .58, dm)+smoothstep(.62, .72, dm)*.45*smoothstep(.75, .25, sd), 0., 1.)*uDuck*1.5*mix(.45, 1., push);
         if (dn>.02) {
