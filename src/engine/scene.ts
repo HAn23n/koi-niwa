@@ -1,5 +1,7 @@
-/** Draws the garden: the ground everyone shares, what the season adds, and the few parts that move. */
+/** Draws the garden: the ground everyone shares, what the season or the player adds, and the few parts that move. */
 import { inView } from '@/domain/camera';
+import { type Item, type Layout, itemBox, itemCentre } from '@/domain/garden/layout';
+import { garden } from '@/domain/garden/plot';
 import { place } from '@/domain/place';
 import { graphics } from '@/domain/quality';
 import { settings } from '@/domain/settings';
@@ -16,6 +18,7 @@ import { shishiMesh } from '@/scenes/actors/shishi';
 import { corner } from '@/scenes/corner';
 import { decor } from '@/scenes/decor';
 import { gardenBase } from '@/scenes/ground';
+import { type ItemModel, itemModel } from '@/scenes/items';
 import { plotScene } from '@/scenes/plot';
 import { props } from '@/scenes/props';
 import { currentSeason } from '@/scenes/seasons';
@@ -36,13 +39,15 @@ function solidMeshes(): Mesh[] {
   return meshes;
 }
 
-/** Every batch of leaves with the share of it to draw. */
+/** The shadow map always gets every leaf; the reflection makes do with half. */
+const leafShare = (pass: Pass, some = 1) => (pass === 1 ? 1 : graphics.leaves * (pass === 2 ? 0.5 : 1) * some);
+
+/** Every batch of leaves of the classic garden with the share of it to draw. */
 function leafParts(pass: Pass, some = 1): { batch: LeafBatch; share: number; grow: number }[] {
-  // The shadow map always gets every leaf; the reflection makes do with half.
-  const share = pass === 1 ? 1 : graphics.leaves * (pass === 2 ? 0.5 : 1) * some,
-    grow = fillGaps(share);
-  if (place.kind === 'mine') return plotScene().plants.map((batch) => ({ batch, share, grow }));
-  const g = gardenBase(),
+  if (place.kind === 'mine') return [];
+  const share = leafShare(pass, some),
+    grow = fillGaps(share),
+    g = gardenBase(),
     kit = currentSeason(),
     bloom = Math.min(1, share * 1.15);
   const parts = [
@@ -58,6 +63,35 @@ function leafParts(pass: Pass, some = 1): { batch: LeafBatch; share: number; gro
   return parts;
 }
 
+/** Solid things first, then leaves: changing the program costs more than anything else here. */
+const PARTS = ['solid', 'leaves', 'petals'] as const;
+/** A part of a model, or null when it has none now: petals are gone in winter. */
+const partOf = (id: Item['id'], part: keyof ItemModel) =>
+  part === 'petals' && settings.theme === 'winter' ? null : itemModel(id)[part];
+
+/** How far a model may reach beyond its cells. */
+const OVERHANG = 0.12;
+let standing: { item: Item; y: number; min: number[]; max: number[] }[] = [],
+  standingIn: Layout | null = null;
+/** The items of the open garden, with their places kept: working one out reads all the water of the plot. */
+function placedItems() {
+  if (place.kind !== 'mine') return [];
+  const { layout } = garden;
+  if (standingIn !== layout) {
+    standingIn = layout;
+    standing = layout.items.map((item) => {
+      const { min, max } = itemBox(layout, item);
+      return {
+        item,
+        y: min[1],
+        min: [min[0] - OVERHANG, min[1], min[2] - OVERHANG],
+        max: [max[0] + OVERHANG, max[1], max[2] + OVERHANG],
+      };
+    });
+  }
+  return standing;
+}
+
 /** The still garden as pieces that can be drawn in different frames. What is out of view is left out.
  * `some` is the share of the leaves to make do with, each a little bigger. */
 export function gardenSlices(pass: 0 | 2, some = 1): Slice[] {
@@ -70,6 +104,18 @@ export function gardenSlices(pass: 0 | 2, some = 1): Slice[] {
       },
     },
   ];
+  const seen = placedItems().filter(({ min, max }) => inView(min, max, pass === 2)),
+    share = leafShare(pass, some),
+    grow = fillGaps(share);
+  for (const part of PARTS)
+    for (const { item, y } of seen) {
+      const model = partOf(item.id, part);
+      if (!model) continue;
+      slices.push({
+        weight: ((model.cnt / 3) * ('bins' in model ? model.n * share : 1)) | 0,
+        draw: () => drawPlaced(pass, item, y, part, share, grow),
+      });
+    }
   for (const { batch, share, grow } of leafParts(pass, some))
     for (const bin of batch.bins) {
       if (!binCount(bin, share) || !inView(bin.min, bin.max, pass === 2)) continue;
@@ -89,9 +135,36 @@ export function drawShadowCasters() {
   startSolid(1, shadow.dummy);
   solidMeshes().forEach(drawMesh);
   if (settings.shishi && shishiMesh.cnt) drawMesh(shishiMesh);
+  for (const part of PARTS) for (const { item, y } of placedItems()) drawPlaced(1, item, y, part);
   startLeaves(1, shadow.dummy);
   for (const { batch, share, grow } of leafParts(1)) for (const bin of batch.bins) drawBin(batch, bin, share, grow);
   endScene();
+}
+
+/** Cosine and sine for each turn. The front of an item looks to +z, +x, -z, -x. */
+const TURNS = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+];
+
+/** Draws one part of an item where it stands, at height `y`. The only thing that moves what is drawn. */
+export function drawPlaced(pass: Pass, item: Item, y: number, part: keyof ItemModel, share = 1, grow = 1) {
+  const model = partOf(item.id, part);
+  if (!model) return;
+  const leafy = 'bins' in model,
+    { u } = leafy ? leafProgram : solidProgram,
+    [x, z] = itemCentre(item),
+    [cos, sin] = TURNS[item.turn];
+  (leafy ? startLeaves : startSolid)(pass, pass === 1 ? shadow.dummy : shadow.tex);
+  gl.uniform3f(u.uAt, x, y, z);
+  gl.uniform2f(u.uTurn, cos, sin);
+  if (leafy) for (const bin of model.bins) drawBin(model, bin, share, grow);
+  else drawMesh(model);
+  // The program stays in use, and what it draws next has not moved.
+  gl.uniform3f(u.uAt, 0, 0, 0);
+  gl.uniform2f(u.uTurn, 1, 0);
 }
 
 /** The parts of the garden that move every frame: bamboo, lamps and falling leaves. */
@@ -110,6 +183,7 @@ let inUse: Program | null = null;
 
 /** The solid program, ready for a pass. */
 export function startSolid(pass: Pass, shadowTex: WebGLTexture) {
+  if (inUse === solidProgram) return;
   start(solidProgram, pass, shadowTex);
   gl.activeTexture(gl.TEXTURE6);
   gl.bindTexture(gl.TEXTURE_2D, ink.tex);

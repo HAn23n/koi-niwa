@@ -62,7 +62,7 @@ const pads = { of: ['lilyPad', 'lotus'], count: 20 } as const;
 const lamp = (y: number, strength: number) => ({ light: { y, strength, glow: 'lamp' } as const });
 
 export const CATALOG: Record<ItemId, Kind> = {
-  bush: kind('bushes', 2, 2, 'land', 0.38, 1800),
+  bush: kind('bushes', 2, 2, 'land', 0.38, 1796),
   bushBig: kind('bushes', 4, 4, 'land', 0.7, 4500),
   hedge: kind('bushes', 4, 2, 'land', 0.45, 3000),
   azalea: kind('bushes', 3, 3, 'land', 0.5, 3500),
@@ -75,7 +75,7 @@ export const CATALOG: Record<ItemId, Kind> = {
   rockSmall: kind('stones', 2, 2, 'any', 0.18, 500, { blocks: [[0, 0, 0.18]] }),
   steppingStone: kind('stones', 2, 2, 'land', 0.04, 300),
   fence: kind('stones', 4, 1, 'land', 0.45, 1500),
-  stoneLantern: kind('decorations', 2, 2, 'land', 0.5, 1500, lamp(0.27, 1.25)),
+  stoneLantern: kind('decorations', 2, 2, 'land', 0.49, 432, lamp(0.27, 1.25)),
   lowLantern: kind('decorations', 2, 2, 'land', 0.34, 1500, lamp(0.2, 1.25)),
   postLantern: kind('decorations', 1, 1, 'land', 0.7, 600, lamp(0.6, 1.5)),
   paperLantern: kind('decorations', 1, 1, 'land', 0.23, 600, { onBridge: true, ...lamp(0.085, 1.5) }),
